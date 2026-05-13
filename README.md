@@ -36,6 +36,8 @@ A secure, modern file storage and sharing service built with Go and React. Uploa
                    └─────────────┘
 ```
 
+![Architecture on Railway](railway_architecture.png)
+
 ## Tech Stack
 
 **Frontend:**
