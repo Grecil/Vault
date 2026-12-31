@@ -27,9 +27,9 @@ export function DatePicker({ value, min, onChange }: Props) {
   const grid = useRef<HTMLTableElement>(null)
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="field flex items-center justify-between gap-2 font-normal">
+      <Popover.Trigger className="field flex items-center justify-between gap-2">
         {value ? formatDate(`${value}T00:00`) : <span className="text-muted">None</span>}
-        <Calendar size={18} aria-hidden className="shrink-0" />
+        <Calendar size={18} className="shrink-0" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={4}>

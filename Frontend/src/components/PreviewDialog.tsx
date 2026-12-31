@@ -22,7 +22,7 @@ export function PreviewDialog({ file, onDownload, onClose }: { file: StoredFile;
     <Modal title={file.name} wide onClose={onClose}>
       <div className="flex min-h-[50dvh] items-center justify-center">
         {error ? (
-          <p role="alert">{error}</p>
+          <p role="alert" className="text-danger">{error}</p>
         ) : !url ? null : kind === 'image' ? (
           <img src={url} alt={file.name} onError={onError} className="max-h-[70dvh] max-w-full object-contain outline -outline-offset-1 outline-[light-dark(#0000001a,#ffffff1a)]" />
         ) : kind === 'video' ? (
