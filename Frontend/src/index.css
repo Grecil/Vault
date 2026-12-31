@@ -65,8 +65,7 @@
     padding-bottom: 14rem;
     scroll-padding-bottom: 22rem;
   }
-  button,
-  select {
+  button {
     cursor: pointer;
   }
   input[type='checkbox'] {
@@ -92,6 +91,17 @@
 
 @utility icon-button {
   @apply inline-flex size-10 shrink-0 items-center justify-center hover:bg-ink hover:text-page;
+}
+
+@utility menu-item {
+  @apply flex min-h-10 cursor-pointer items-center px-3 outline-hidden data-highlighted:bg-ink data-highlighted:text-page;
+}
+
+/* The scrolling part of a menu, inside its raised box. */
+@utility menu-list {
+  @apply max-h-[calc(var(--available-height)-1.5rem)] max-w-72 overflow-y-auto overscroll-contain outline-none;
+  scrollbar-color: var(--color-line) transparent;
+  scrollbar-width: thin;
 }
 
 @utility field {

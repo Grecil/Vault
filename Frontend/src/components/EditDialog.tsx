@@ -1,3 +1,4 @@
+import { Autocomplete } from '@base-ui/react/autocomplete'
 import { useState, type FormEvent } from 'react'
 import { api, messageOf, type StoredFile } from '../api'
 import { Modal } from './Modal'
@@ -13,7 +14,8 @@ interface Props {
 export function EditDialog({ files, folders, onDone, onClose }: Props) {
   const single = files.length === 1 ? files[0] : undefined
   const [name, setName] = useState(single?.name ?? '')
-  const [folder, setFolder] = useState(files.every((f) => f.folder === files[0].folder) ? files[0].folder : '')
+  const [current] = useState(files.every((f) => f.folder === files[0].folder) ? files[0].folder : '')
+  const [folder, setFolder] = useState(current)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -41,21 +43,24 @@ export function EditDialog({ files, folders, onDone, onClose }: Props) {
         )}
         <label className="flex flex-col gap-1.5 font-semibold">
           Folder
-          <input
-            className="field font-normal"
-            value={folder}
-            maxLength={100}
-            list="folders"
-            autoComplete="off"
-            placeholder="None"
-            onChange={(e) => setFolder(e.target.value)}
-          />
+          {/* Lists every folder until something is typed. */}
+          <Autocomplete.Root items={folders} mode={folder === current ? 'none' : 'list'} value={folder} onValueChange={setFolder} openOnInputClick>
+            <Autocomplete.Input className="field font-normal" maxLength={100} placeholder="None" />
+            <Autocomplete.Portal>
+              <Autocomplete.Positioner align="start" sideOffset={4}>
+                <Autocomplete.Popup className="raised relative min-w-(--anchor-width) p-1 outline-none data-empty:hidden">
+                  <Autocomplete.List className="menu-list max-w-(--anchor-width)">
+                    {(name: string) => (
+                      <Autocomplete.Item key={name} value={name} className={`menu-item py-2 wrap-anywhere ${name === folder ? 'font-semibold' : ''}`}>
+                        {name}
+                      </Autocomplete.Item>
+                    )}
+                  </Autocomplete.List>
+                </Autocomplete.Popup>
+              </Autocomplete.Positioner>
+            </Autocomplete.Portal>
+          </Autocomplete.Root>
         </label>
-        <datalist id="folders">
-          {folders.map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
         <p role="alert" className="text-danger empty:hidden">
           {error}
         </p>
