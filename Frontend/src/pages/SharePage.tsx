@@ -47,7 +47,7 @@ export function SharePage() {
           <label className="flex max-w-xs flex-col gap-1.5 font-semibold">
             Password
             <input
-              className="field font-normal"
+              className="field"
               type="password"
               autoComplete="off"
               required

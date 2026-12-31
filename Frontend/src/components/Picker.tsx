@@ -14,7 +14,7 @@ export function Picker({ label, value, options, onChange }: Props) {
     <Select.Root items={options} value={value} onValueChange={(next) => onChange(next ?? '')}>
       <Select.Trigger aria-label={label} className="button min-w-0 flex-1 justify-between sm:max-w-44 sm:min-w-32 sm:flex-none">
         <Select.Value className="truncate" />
-        <ChevronDown size={18} aria-hidden className="-me-1 shrink-0" />
+        <ChevronDown size={18} className="-me-1 shrink-0" />
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner align="end" sideOffset={4} alignItemWithTrigger={false}>

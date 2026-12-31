@@ -165,7 +165,7 @@ function Files() {
           <ThemeButton />
           <UserButton />
           <button className="button-primary sm:ms-2" onClick={() => picker.current?.click()}>
-            <Upload size={18} aria-hidden />
+            <Upload size={18} />
             Upload
           </button>
         </div>

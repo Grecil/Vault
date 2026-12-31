@@ -107,7 +107,7 @@
 
 @utility field {
   background: var(--fill, none);
-  @apply min-h-10 min-w-0 border border-line px-3 text-input placeholder:text-muted sm:text-body;
+  @apply min-h-10 min-w-0 border border-line px-3 text-input font-normal placeholder:text-muted sm:text-body;
 }
 
 /* For what covers the page: menus, dialogs, panels, notifications. Casts a shadow of pixels, so it must not clip its content. */

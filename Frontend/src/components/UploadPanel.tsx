@@ -43,7 +43,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
                     <progress
                       aria-label={upload.file.name}
                       value={upload.progress}
-                      className="block h-1 w-full appearance-none overflow-hidden bg-line/40 [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-ink"
+                      className="block h-1 w-full appearance-none overflow-hidden bg-line [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-ink"
                     />
                   )}
                 </div>

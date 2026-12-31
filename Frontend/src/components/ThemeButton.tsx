@@ -1,9 +1,10 @@
 import { Moon, Sun } from 'lucide-react'
-import { useState } from 'react'
-import { currentTheme, setTheme } from '../theme'
+import { useEffect, useState } from 'react'
+import { currentTheme, onSystemChange, setTheme } from '../theme'
 
 export function ThemeButton() {
   const [theme, setShown] = useState(currentTheme)
+  useEffect(() => onSystemChange(() => setShown(currentTheme())), [])
   const other = theme === 'dark' ? 'light' : 'dark'
   return (
     <button

@@ -38,14 +38,14 @@ export function EditDialog({ files, folders, onDone, onClose }: Props) {
         {single && (
           <label className="flex flex-col gap-1.5 font-semibold">
             Name
-            <input autoFocus className="field font-normal" value={name} maxLength={255} required onChange={(e) => setName(e.target.value)} />
+            <input autoFocus className="field" value={name} maxLength={255} required onChange={(e) => setName(e.target.value)} />
           </label>
         )}
         <label className="flex flex-col gap-1.5 font-semibold">
           Folder
           {/* Lists every folder until something is typed. */}
           <Autocomplete.Root items={folders} mode={folder === current ? 'none' : 'list'} value={folder} onValueChange={setFolder} openOnInputClick>
-            <Autocomplete.Input className="field font-normal" maxLength={100} placeholder="None" />
+            <Autocomplete.Input className="field" maxLength={100} placeholder="None" />
             <Autocomplete.Portal>
               <Autocomplete.Positioner align="start" sideOffset={4}>
                 <Autocomplete.Popup className="raised relative min-w-(--anchor-width) p-1 outline-none data-empty:hidden">

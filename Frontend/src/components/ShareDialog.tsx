@@ -78,7 +78,7 @@ export function ShareDialog({ file, onChange, onClose }: Props) {
           <label className="flex min-w-0 flex-1 flex-col gap-1.5 font-semibold">
             Password
             <input
-              className="field font-normal"
+              className="field"
               type="password"
               autoComplete="new-password"
               maxLength={72}
@@ -101,7 +101,7 @@ export function ShareDialog({ file, onChange, onClose }: Props) {
           <label className="flex min-w-0 flex-col gap-1.5 font-semibold">
             Download limit
             <input
-              className="field font-normal"
+              className="field"
               type="number"
               min={1}
               max={1_000_000}
