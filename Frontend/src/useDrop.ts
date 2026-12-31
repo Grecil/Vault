@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { toast } from 'sonner'
+import { showError } from './api'
 
 /** Accepts files dropped anywhere on the page. Returns whether files are being dragged over it. */
 export function useDrop(onFiles: (files: File[]) => void) {
@@ -25,7 +25,7 @@ export function useDrop(onFiles: (files: File[]) => void) {
       setDragging(false)
       const entries = [...transfer.items].filter((item) => item.kind === 'file')
       const files = entries.filter((item) => !item.webkitGetAsEntry()?.isDirectory).flatMap((item) => item.getAsFile() ?? [])
-      if (files.length < entries.length) toast.error('Unable to upload a folder. Drop the files inside it instead.')
+      if (files.length < entries.length) showError('Unable to upload a folder. Drop the files inside it instead.')
       if (files.length > 0) receive(files)
     })
     return () => controller.abort()

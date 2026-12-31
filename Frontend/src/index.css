@@ -30,6 +30,9 @@
   --color-muted: light-dark(#5c626b, #a9afb8);
   --color-danger: light-dark(#b4232a, #ff9a98);
 
+  --color-backdrop: #00000080;
+  --shadow-overlay: 0 8px 32px #0004;
+
   /* Kinds of files. Text on them is on-kind in both themes. */
   --color-on-kind: #1a1c1f;
   --color-image: #5b9dff;
@@ -43,13 +46,21 @@
 @layer base {
   :root {
     color-scheme: light dark;
-    @apply bg-page font-sans text-body text-ink antialiased;
+    @apply bg-page;
+  }
+  body {
+    @apply font-sans text-body text-ink antialiased;
   }
   :root[data-theme='light'] {
     color-scheme: light;
   }
   :root[data-theme='dark'] {
     color-scheme: dark;
+  }
+  /* Keeps rows reachable that the upload panel would cover. */
+  :root:has(#uploads) {
+    padding-bottom: 14rem;
+    scroll-padding-bottom: 22rem;
   }
   :focus-visible {
     outline: 2px solid var(--color-ink);
@@ -66,16 +77,12 @@
 
 @utility button {
   @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-surface px-4 font-medium whitespace-nowrap disabled:cursor-default disabled:opacity-50;
-  &:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-surface), var(--color-ink) 8%);
-  }
+  @apply hover:not-disabled:bg-[color-mix(in_oklab,var(--color-surface),var(--color-ink)_8%)];
 }
 
 @utility button-primary {
   @apply button bg-ink text-page;
-  &:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-ink), var(--color-page) 15%);
-  }
+  @apply hover:not-disabled:bg-[color-mix(in_oklab,var(--color-ink),var(--color-page)_15%)];
 }
 
 @utility icon-button {

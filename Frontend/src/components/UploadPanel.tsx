@@ -18,8 +18,9 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
       </p>
       {pending.length > 0 && (
         <section
+          id="uploads"
           aria-label="Uploads"
-          className="fixed inset-x-4 bottom-4 z-10 flex max-h-80 flex-col rounded-lg bg-page shadow-[0_8px_32px_#0004] sm:start-auto sm:end-6 sm:bottom-6 sm:w-96"
+          className="fixed inset-x-4 bottom-4 z-10 flex max-h-80 flex-col rounded-lg border border-transparent bg-page shadow-overlay sm:start-auto sm:end-6 sm:bottom-6 sm:w-96"
         >
           <div className="flex items-center justify-between py-2 ps-4 pe-2">
             <h2 className="font-semibold tabular-nums">{title}</h2>
@@ -29,7 +30,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
               </button>
             )}
           </div>
-          <ul className="overflow-y-auto ps-4 pe-2 pb-3">
+          <ul className="overflow-y-auto overscroll-contain ps-4 pe-2 pb-3">
             {pending.map((upload) => (
               <li key={upload.key} className="flex min-h-12 items-center gap-2">
                 <div className="min-w-0 flex-1">
@@ -48,7 +49,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
                 </div>
                 {upload.state === 'failed' && (
                   <button className="icon-button" aria-label={`Retry ${upload.file.name}`} onClick={() => retry(upload.key)}>
-                    <RotateCw size={16} />
+                    <RotateCw size={18} />
                   </button>
                 )}
                 <button
@@ -56,7 +57,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
                   aria-label={`${upload.state === 'failed' ? 'Dismiss' : 'Cancel'} ${upload.file.name}`}
                   onClick={() => remove(upload.key)}
                 >
-                  <X size={16} />
+                  <X size={18} />
                 </button>
               </li>
             ))}

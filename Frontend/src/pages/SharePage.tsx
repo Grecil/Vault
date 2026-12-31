@@ -31,7 +31,8 @@ export function SharePage() {
   }
 
   if (error?.code === 'NOT_FOUND') return <MessagePage message="File not found" />
-  if (error && (!share || error.code === 'SHARE_ENDED')) return <MessagePage message={error.message} />
+  if (error?.code === 'SHARE_ENDED') return <MessagePage message={error.message} />
+  if (error && !share) return <MessagePage message={error.message} retry />
   if (!share) return null
   return (
     <main className="grid min-h-dvh grid-rows-[2fr_3fr] sm:grid-cols-2 sm:grid-rows-1">

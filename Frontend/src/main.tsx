@@ -14,7 +14,7 @@ loadTheme()
 const router = createBrowserRouter([
   {
     hydrateFallbackElement: <></>,
-    errorElement: <MessagePage message="This page stopped working" />,
+    errorElement: <MessagePage message="This page stopped working" retry />,
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/dashboard', lazy: async () => ({ Component: (await import('./pages/FilesPage')).FilesPage }) },

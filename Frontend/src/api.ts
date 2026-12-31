@@ -1,4 +1,5 @@
 import { getToken } from '@clerk/react'
+import { toast } from 'sonner'
 
 export interface Share {
   id: string
@@ -68,3 +69,6 @@ export async function api<T = void>(method: string, path: string, body?: unknown
 }
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Errors stay until dismissed, so nobody misses one. */
+export const showError = (error: unknown) => toast.error(messageOf(error), { duration: Infinity, closeButton: true })

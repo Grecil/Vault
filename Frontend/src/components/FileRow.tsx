@@ -61,12 +61,12 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4}>
-            <Menu.Popup className="min-w-44 rounded-md bg-page p-1 shadow-[0_8px_32px_#0004] outline-none">
+            <Menu.Popup className="min-w-44 rounded-md border border-transparent bg-page p-1 shadow-overlay outline-none">
               {actions.map((action) => (
                 <Menu.Item
                   key={action.label}
                   onClick={action.run}
-                  className={`flex min-h-10 cursor-pointer items-center rounded-sm px-3 outline-none data-highlighted:bg-ink data-highlighted:text-page ${action.danger ? 'text-danger' : ''}`}
+                  className={`flex min-h-10 cursor-pointer items-center rounded-sm px-3 outline-hidden data-highlighted:bg-ink data-highlighted:text-page ${action.danger ? 'text-danger' : ''}`}
                 >
                   {action.label}
                 </Menu.Item>
