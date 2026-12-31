@@ -1,4 +1,4 @@
-# <img src="Frontend/public/vault.svg"> Vault
+# <img src="Frontend/public/vault.svg" width="32"> Vault
 
 File storage and sharing, built with Go and React. Running at [vault.grecil.in](https://vault.grecil.in/).
 
