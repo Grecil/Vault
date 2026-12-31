@@ -74,7 +74,7 @@ export function ShareDialog({ file, onChange, onClose }: Props) {
       )}
       <form onSubmit={save} className="flex flex-col gap-4">
         <div className="flex items-end gap-3">
-          <label className="flex min-w-0 flex-1 flex-col gap-1.5 font-medium">
+          <label className="flex min-w-0 flex-1 flex-col gap-1.5 font-semibold">
             Password
             <input
               className="field font-normal"
@@ -93,11 +93,11 @@ export function ShareDialog({ file, onChange, onClose }: Props) {
           )}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex min-w-0 flex-col gap-1.5 font-medium">
+          <label className="flex min-w-0 flex-col gap-1.5 font-semibold">
             Expires
             <input className="field font-normal" type="date" min={tomorrow} value={expires} onChange={(e) => setExpires(e.target.value)} />
           </label>
-          <label className="flex min-w-0 flex-col gap-1.5 font-medium">
+          <label className="flex min-w-0 flex-col gap-1.5 font-semibold">
             Download limit
             <input
               className="field font-normal"

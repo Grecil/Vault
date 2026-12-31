@@ -1,13 +1,6 @@
-import { extensionOf, kindOf, kinds } from '../format'
+import { kindOf, kinds } from '../format'
 
-/** A block in the color of the file's kind, with its extension. */
-export function FileMark({ name, mimeType, className }: { name: string; mimeType: string; className: string }) {
-  return (
-    <span
-      aria-hidden
-      className={`flex shrink-0 items-center justify-center font-semibold text-on-kind ${kinds[kindOf(mimeType)].color} ${className}`}
-    >
-      {extensionOf(name)}
-    </span>
-  )
+/** A square in the texture of the file's kind. */
+export function FileMark({ mimeType, className }: { mimeType: string; className: string }) {
+  return <div aria-hidden className={`shrink-0 ${kinds[kindOf(mimeType)].texture} ${className}`} />
 }

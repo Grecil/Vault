@@ -26,19 +26,19 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
     : formatDate(file.uploaded_at)
   return (
     <li
-      className={`-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 has-[button:hover]:bg-surface sm:gap-4 ${selected ? 'bg-surface' : ''}`}
+      className={`-mx-2 flex min-h-14 items-center gap-3 px-2 has-[button:hover]:bg-grain/50 sm:gap-4 ${selected ? 'bg-grain/50' : ''}`}
     >
       <label className="-m-2 flex shrink-0 p-3">
         <input type="checkbox" className="size-4" aria-label={`Select ${file.name}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} />
       </label>
-      <FileMark name={file.name} mimeType={file.mime_type} className="size-10 rounded-sm text-meta" />
+      <FileMark mimeType={file.mime_type} className="size-9" />
       <div className="min-w-0 flex-1 py-1.5">
         {onOpen ? (
-          <button className="block max-w-full truncate rounded-sm font-medium hover:underline" title={file.name} onClick={onOpen}>
+          <button className="block max-w-full truncate font-semibold hover:underline" title={file.name} onClick={onOpen}>
             {file.name}
           </button>
         ) : (
-          <div className="truncate font-medium" title={file.name}>
+          <div className="truncate font-semibold" title={file.name}>
             {file.name}
           </div>
         )}
@@ -51,7 +51,7 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
       <span className="hidden w-20 shrink-0 text-end text-muted tabular-nums sm:block">{formatSize(file.size)}</span>
       <time
         dateTime={file.deleted_at ?? file.uploaded_at}
-        className={`hidden shrink-0 text-end text-muted tabular-nums sm:block ${file.deleted_at ? 'w-40' : 'w-28'}`}
+        className={`hidden shrink-0 text-end text-muted tabular-nums sm:block ${file.deleted_at ? 'w-44' : 'w-28'}`}
       >
         {date}
       </time>
@@ -61,12 +61,12 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4}>
-            <Menu.Popup className="min-w-44 rounded-md border border-transparent bg-page p-1 shadow-overlay outline-none">
+            <Menu.Popup className="raised relative min-w-44 p-1 outline-none">
               {actions.map((action) => (
                 <Menu.Item
                   key={action.label}
                   onClick={action.run}
-                  className={`flex min-h-10 cursor-pointer items-center rounded-sm px-3 outline-hidden data-highlighted:bg-ink data-highlighted:text-page ${action.danger ? 'text-danger' : ''}`}
+                  className={`flex min-h-10 cursor-pointer items-center px-3 outline-hidden data-highlighted:bg-ink data-highlighted:text-page ${action.danger ? 'text-danger' : ''}`}
                 >
                   {action.label}
                 </Menu.Item>

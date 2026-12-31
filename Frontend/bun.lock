@@ -7,7 +7,8 @@
       "dependencies": {
         "@base-ui/react": "^1.10.0",
         "@clerk/react": "^6.22.4",
-        "@fontsource-variable/onest": "^6.0.2",
+        "@fontsource-variable/commit-mono": "^6.0.2",
+        "@fontsource/departure-mono": "^6.0.2",
         "lucide-react": "^1.98.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -107,7 +108,9 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/onest": ["@fontsource-variable/onest@6.0.2", "", {}, "sha512-Nd8rXBzMcf6UeK+E5qDEqp+bFKdRtOkG7LTANnBTfZk+v+9/E22Wa40QWSOp8EwEyX3s12qZRwJ4DsBopnEQSA=="],
+    "@fontsource-variable/commit-mono": ["@fontsource-variable/commit-mono@6.0.2", "", {}, "sha512-5DjMMhJPzySp0uYZQS1Gq1MyISnd+ZvVybbaiiqrONm93VX/Gy2qbisSfMuhak0Lg9dsglD+D3Xiiay3UdtoeA=="],
+
+    "@fontsource/departure-mono": ["@fontsource/departure-mono@6.0.2", "", {}, "sha512-815FFru1TFpqlEgc2G3PDKzmhZL0pS23G4xTLN2YC7awPBfxGiscovgeU56P1hXTC04i7FVLwGHQKq71Nkyk8w=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 
