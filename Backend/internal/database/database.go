@@ -52,6 +52,10 @@ func migrate(db *gorm.DB) error {
 		if err := tx.AutoMigrate(&models.User{}, &models.FileHash{}, &models.UserFile{}, &models.ShareLink{}, &models.Upload{}); err != nil {
 			return err
 		}
+		// Version 1 ids had 8 characters, and AutoMigrate never resizes a primary key.
+		if err := tx.Exec("ALTER TABLE share_links ALTER COLUMN id TYPE varchar(32)").Error; err != nil {
+			return err
+		}
 		if !v1 {
 			return nil
 		}

@@ -1,10 +1,12 @@
 package database
 
 import (
+	"crypto/rand"
 	"testing"
 
 	"filevault-backend/internal/models"
 
+	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -79,5 +81,11 @@ func TestMigrationFromVersion1(t *testing.T) {
 			t.Fatal(err)
 		}
 		db.Delete(&models.User{}, "id = ?", t.Name())
+		// Version 1 ids had 8 characters, new ones have 26.
+		link := models.ShareLink{ID: rand.Text(), UserFileID: uuid.MustParse("00000000-0000-0000-0000-000000000002")}
+		if err := db.Create(&link).Error; err != nil {
+			t.Fatal(err)
+		}
+		db.Delete(&link)
 	}
 }
