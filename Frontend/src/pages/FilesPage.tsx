@@ -3,7 +3,7 @@ import { Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, messageOf, type StoredFile } from '../api'
+import { api, showError, type Share, type StoredFile } from '../api'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EditDialog } from '../components/EditDialog'
 import { FileRow, type Action } from '../components/FileRow'
@@ -83,7 +83,7 @@ function Files() {
     try {
       for (const file of targets) await api(method, path(file.id))
     } catch (error) {
-      toast.error(messageOf(error))
+      showError(error)
       ok = false
     }
     setSelection(new Set())
@@ -105,7 +105,7 @@ function Files() {
     try {
       location.assign((await api<{ url: string }>('GET', `/files/${file.id}/download`)).url)
     } catch (error) {
-      toast.error(messageOf(error))
+      showError(error)
     }
   }
 
@@ -124,13 +124,32 @@ function Files() {
     ]
   }
 
+  /** Copies a link to each file. Files that already have one keep it, with its settings. */
+  async function shareAll(targets: StoredFile[]) {
+    try {
+      const links: string[] = []
+      for (const file of targets) {
+        const share = file.share ?? (await api<Share>('PUT', `/files/${file.id}/share`, {}))
+        links.push(`${file.name}: ${location.origin}/s/${share.id}`)
+      }
+      await navigator.clipboard.writeText(links.join('\n')).then(
+        () => toast(`${links.length} links copied`),
+        () => showError('Links created, but not copied. Copy each one from its Share menu.'),
+      )
+    } catch (error) {
+      showError(error)
+    }
+    reload()
+  }
+
   const close = () => setOpen(undefined)
+  const title = views.find(([value]) => value === view)?.[1] ?? 'Files'
   const filtered = search || folder
   const empty = filtered ? 'No matching files' : trash ? 'Trash is empty' : view === 'shared' ? 'No shared files' : 'No files'
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-4 pb-28 sm:px-8">
-      <title>{`${views.find(([value]) => value === view)?.[1] ?? 'Files'} – Vault`}</title>
+      <title>{`${title} – Vault`}</title>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-4">
         <Logo />
         <input
@@ -144,7 +163,7 @@ function Files() {
         <div className="ms-auto flex items-center gap-2 sm:ms-0">
           <ThemeButton />
           <UserButton />
-          <button className="button-primary ms-2" onClick={() => picker.current?.click()}>
+          <button className="button-primary px-3 sm:ms-2 sm:px-4" onClick={() => picker.current?.click()}>
             <Upload size={18} aria-hidden />
             Upload
           </button>
@@ -162,7 +181,7 @@ function Files() {
       </header>
 
       <main className="flex flex-col gap-8">
-        <h1 className="sr-only">Files</h1>
+        <h1 className="sr-only">{title}</h1>
         <StorageBand account={account} />
 
         <div className="flex flex-col gap-3">
@@ -193,6 +212,9 @@ function Files() {
                   </>
                 ) : (
                   <>
+                    <button className="button" onClick={() => (selected.length > 1 ? shareAll(selected) : setOpen({ dialog: 'share', files: selected }))}>
+                      Share
+                    </button>
                     <button className="button" onClick={() => setOpen({ dialog: 'edit', files: selected })}>
                       Move
                     </button>
@@ -318,7 +340,7 @@ function Files() {
           detail="Every file in the trash will be deleted. This cannot be undone."
           action="Empty trash"
           onConfirm={async () => {
-            await api('DELETE', '/trash').catch((error) => toast.error(messageOf(error)))
+            await api('DELETE', '/trash').catch(showError)
             await reload()
           }}
           onClose={close}

@@ -34,7 +34,7 @@ var (
 	FileTooLarge  = &Error{http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "File is too large"}
 	QuotaExceeded = &Error{http.StatusInsufficientStorage, "QUOTA_EXCEEDED", "Not enough storage left"}
 	RateLimited   = &Error{http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests"}
-	Internal      = &Error{http.StatusInternalServerError, "INTERNAL", "Something went wrong"}
+	Internal      = &Error{http.StatusInternalServerError, "INTERNAL", "Unable to complete the request. Try again."}
 )
 
 // Abort ends the request with an error. Anything that is not an Error is logged, and the client

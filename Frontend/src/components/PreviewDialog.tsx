@@ -24,7 +24,7 @@ export function PreviewDialog({ file, onDownload, onClose }: { file: StoredFile;
         {error ? (
           <p role="alert">{error}</p>
         ) : !url ? null : kind === 'image' ? (
-          <img src={url} alt={file.name} onError={onError} className="max-h-[70dvh] max-w-full object-contain" />
+          <img src={url} alt={file.name} onError={onError} className="max-h-[70dvh] max-w-full object-contain outline -outline-offset-1 outline-[light-dark(#0000001a,#ffffff1a)]" />
         ) : kind === 'video' ? (
           <video src={url} controls onError={onError} className="max-h-[70dvh] max-w-full" />
         ) : kind === 'audio' ? (
