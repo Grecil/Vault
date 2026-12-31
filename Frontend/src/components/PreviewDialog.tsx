@@ -30,7 +30,7 @@ export function PreviewDialog({ file, onDownload, onClose }: { file: StoredFile;
         ) : kind === 'audio' ? (
           <audio src={url} controls onError={onError} className="w-full" />
         ) : (
-          <iframe src={url} title={file.name} className="h-[70dvh] w-full rounded-md bg-[#fff] scheme-light" />
+          <iframe src={url} title={file.name} className="h-[70dvh] w-full bg-[#fff] scheme-light" />
         )}
       </div>
       <button className="button self-end" onClick={onDownload}>

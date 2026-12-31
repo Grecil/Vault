@@ -148,7 +148,7 @@ function Files() {
   const empty = filtered ? 'No matching files' : trash ? 'Trash is empty' : view === 'shared' ? 'No shared files' : 'No files'
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-4 pb-28 sm:px-8">
+    <div className="isolate mx-auto flex max-w-5xl flex-col gap-8 px-4 pt-4 pb-28 sm:px-8">
       <title>{`${title} – Vault`}</title>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-4">
         <Logo />
@@ -163,7 +163,7 @@ function Files() {
         <div className="ms-auto flex items-center gap-2 sm:ms-0">
           <ThemeButton />
           <UserButton />
-          <button className="button-primary px-3 sm:ms-2 sm:px-4" onClick={() => picker.current?.click()}>
+          <button className="button-primary sm:ms-2" onClick={() => picker.current?.click()}>
             <Upload size={18} aria-hidden />
             Upload
           </button>
@@ -192,7 +192,7 @@ function Files() {
                   <button className="icon-button" aria-label="Clear selection" onClick={() => setSelection(new Set())}>
                     <X size={18} />
                   </button>
-                  <span role="status" className="font-medium tabular-nums">
+                  <span role="status" className="font-semibold tabular-nums">
                     {count(selected.length)} selected
                   </span>
                 </div>
@@ -232,14 +232,14 @@ function Files() {
                       key={value}
                       to={{ search: value && `view=${value}` }}
                       aria-current={value === view ? 'page' : undefined}
-                      className="flex min-h-10 items-center rounded-md px-3 text-muted hover:text-ink aria-[current]:font-semibold aria-[current]:text-ink"
+                      className="flex min-h-10 items-center px-3 text-muted hover:text-ink aria-[current]:font-semibold aria-[current]:text-ink"
                     >
                       {label}
                     </Link>
                   ))}
                 </nav>
                 {trash ? (
-                  files?.length !== 0 && (
+                  !!files?.length && (
                     <button className="button" onClick={() => setOpen({ dialog: 'empty' })}>
                       Empty trash
                     </button>
@@ -275,7 +275,7 @@ function Files() {
               </button>
             </div>
           )}
-          <ul aria-label="Files" ref={list} tabIndex={-1} aria-busy={stale} className={`outline-none ${stale && !error ? 'opacity-60' : ''}`}>
+          <ul aria-label="Files" ref={list} tabIndex={-1} aria-busy={stale} inert={stale} className={`outline-none ${stale ? 'opacity-60' : ''}`}>
             {files?.map((file) => (
               <FileRow
                 key={file.id}
@@ -306,7 +306,7 @@ function Files() {
       </main>
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-3 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-ink bg-page/90 text-title font-semibold">
+        <div className="pointer-events-none fixed inset-3 z-20 flex items-center justify-center border-2 border-dashed border-ink bg-page/90 text-title font-semibold">
           {folder && !trash ? `Upload to ${folder}` : 'Upload'}
         </div>
       )}

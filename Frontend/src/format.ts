@@ -11,18 +11,13 @@ export function kindOf(mimeType: string): Kind {
   return 'other'
 }
 
-export const kinds: Record<Kind, { label: string; color: string }> = {
-  image: { label: 'Images', color: 'bg-image' },
-  video: { label: 'Videos', color: 'bg-video' },
-  audio: { label: 'Audio', color: 'bg-audio' },
-  document: { label: 'Documents', color: 'bg-document' },
-  archive: { label: 'Archives', color: 'bg-archive' },
-  other: { label: 'Other', color: 'bg-other' },
-}
-
-export function extensionOf(name: string): string {
-  const extension = /[^.]\.([^.\s]{1,4})$/.exec(name)?.[1]
-  return extension?.toLowerCase() ?? ''
+export const kinds: Record<Kind, { label: string; texture: string }> = {
+  image: { label: 'Images', texture: 'texture-solid' },
+  video: { label: 'Videos', texture: 'texture-grid' },
+  audio: { label: 'Audio', texture: 'texture-columns' },
+  document: { label: 'Documents', texture: 'texture-lines' },
+  archive: { label: 'Archives', texture: 'texture-checker' },
+  other: { label: 'Other', texture: 'texture-dots' },
 }
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB']

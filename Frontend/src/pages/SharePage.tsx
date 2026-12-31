@@ -35,16 +35,16 @@ export function SharePage() {
   if (error && !share) return <MessagePage message={error.message} retry />
   if (!share) return null
   return (
-    <main className="grid min-h-dvh grid-rows-[2fr_3fr] sm:grid-cols-2 sm:grid-rows-1">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-4">
       <title>{`${share.name} – Vault`}</title>
-      <FileMark name={share.name} mimeType={share.mime_type} className="text-display" />
-      <form onSubmit={download} className="flex min-w-0 flex-col justify-center gap-6 p-4 sm:p-12">
+      <FileMark mimeType={share.mime_type} className="size-34 [--pixel:8px]" />
+      <form onSubmit={download} className="flex flex-col gap-6">
         <div>
           <h1 className="text-title font-semibold wrap-anywhere">{share.name}</h1>
           <p className="text-muted tabular-nums">{formatSize(share.size)}</p>
         </div>
         {share.has_password && (
-          <label className="flex max-w-xs flex-col gap-1.5 font-medium">
+          <label className="flex max-w-xs flex-col gap-1.5 font-semibold">
             Password
             <input
               className="field font-normal"

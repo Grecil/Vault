@@ -54,12 +54,14 @@ export function useFiles(query: string, busy: boolean) {
   }, [busy, reload])
   useEffect(() => () => running.current?.abort(), [])
 
+  const stale = page?.query !== query
   return {
     account,
     error,
     reload,
-    files: page?.files,
-    stale: page?.query !== query,
+    // The previous list must not stand in for one that failed to load.
+    files: stale && error ? undefined : page?.files,
+    stale,
     loadMore: page?.next_cursor ? () => load(true) : undefined,
   }
 }

@@ -13,17 +13,19 @@ export function Modal({ title, wide, onClose, children }: Props) {
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-backdrop" />
+        <Dialog.Backdrop className="fixed inset-0 bg-shade" />
         <Dialog.Popup
-          className={`fixed top-1/2 left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-1/2 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-transparent bg-page p-5 shadow-overlay ${wide ? 'max-w-4xl' : 'max-w-md'}`}
+          className={`raised fixed top-1/2 left-1/2 w-[calc(100%-2rem)] -translate-1/2 ${wide ? 'max-w-4xl' : 'max-w-md'}`}
         >
-          <div className="flex items-start gap-3">
-            <Dialog.Title className="min-w-0 flex-1 py-2 text-title font-semibold wrap-anywhere">{title}</Dialog.Title>
-            <Dialog.Close className="icon-button" aria-label="Close">
-              <X size={18} />
-            </Dialog.Close>
+          <div className="flex max-h-[calc(100dvh-2.5rem)] flex-col gap-5 overflow-y-auto overscroll-contain p-5">
+            <div className="flex items-start gap-3">
+              <Dialog.Title className="min-w-0 flex-1 py-2 text-title font-semibold wrap-anywhere">{title}</Dialog.Title>
+              <Dialog.Close className="icon-button" aria-label="Close">
+                <X size={18} />
+              </Dialog.Close>
+            </div>
+            {children}
           </div>
-          {children}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

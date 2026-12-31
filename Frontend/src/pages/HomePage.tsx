@@ -1,36 +1,28 @@
 import { SignInButton, SignUpButton, useAuth } from '@clerk/react'
 import { Navigate } from 'react-router'
 
-const blocks = [
-  ['jpg', 'bg-image', 'col-span-3 row-span-3 sm:col-span-4 sm:row-span-4'],
-  ['pdf', 'bg-document', 'col-span-3 row-span-2 sm:col-span-3 sm:row-span-2'],
-  ['mp4', 'bg-video', 'col-span-3 row-span-3 sm:col-span-5 sm:row-span-3'],
-  ['mp3', 'bg-audio', 'col-span-3 row-span-2 sm:col-span-3 sm:row-span-2'],
-  ['zip', 'bg-archive', 'col-span-6 row-span-1 sm:col-span-5 sm:row-span-1'],
-]
+// Each step fills another quarter of the pixels.
+const steps = ['', 'texture-dots', 'texture-checker', 'texture-grid', 'texture-solid']
 
-/** The storage band at full size. */
 export function HomePage() {
   const { isLoaded, isSignedIn } = useAuth()
   if (isLoaded && isSignedIn) return <Navigate to="/dashboard" replace />
   return (
-    <main className="grid min-h-dvh auto-rows-fr grid-cols-6 sm:grid-cols-12">
+    <main className="relative flex min-h-dvh flex-col gap-6 p-4 sm:p-8">
       <title>Vault</title>
-      {blocks.map(([extension, color, size]) => (
-        <div key={extension} aria-hidden className={`p-4 text-display font-semibold text-on-kind sm:p-6 ${color} ${size}`}>
-          {extension}
-        </div>
-      ))}
-      <div className="col-span-6 row-span-3 flex flex-col justify-between gap-8 bg-page p-4 sm:col-span-12 sm:row-span-2 sm:flex-row sm:items-end sm:p-6">
-        <h1 className="text-display font-semibold">Vault</h1>
-        <div className="flex flex-wrap gap-3">
-          <SignInButton mode="modal">
-            <button className="button">Sign in</button>
-          </SignInButton>
-          <SignUpButton mode="modal">
-            <button className="button-primary">Create account</button>
-          </SignUpButton>
-        </div>
+      <div aria-hidden className="absolute end-0 bottom-0 grid grid-cols-3 bg-page [clip-path:polygon(calc(100%/3)_0,100%_0,100%_100%,0_100%,0_calc(100%/3),calc(100%/3)_calc(100%/3))] [--pixel:8px] *:size-[round(down,min(100vw,75dvh,100dvh-10rem)/3,16px)]">
+        {[0, 1, 2, 1, 2, 3, 2, 3, 4].map((step, i) => (
+          <div key={i} className={steps[step]} />
+        ))}
+      </div>
+      <h1 className="relative font-pixel text-display">Vault</h1>
+      <div className="relative flex flex-wrap gap-3">
+        <SignUpButton mode="modal">
+          <button className="button-primary">Create account</button>
+        </SignUpButton>
+        <SignInButton mode="modal">
+          <button className="button">Sign in</button>
+        </SignInButton>
       </div>
     </main>
   )

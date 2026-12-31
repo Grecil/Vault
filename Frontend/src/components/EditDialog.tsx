@@ -34,12 +34,12 @@ export function EditDialog({ files, folders, onDone, onClose }: Props) {
     <Modal title={single ? 'Rename or move' : `Move ${files.length} files`} onClose={onClose}>
       <form onSubmit={save} className="flex flex-col gap-4">
         {single && (
-          <label className="flex flex-col gap-1.5 font-medium">
+          <label className="flex flex-col gap-1.5 font-semibold">
             Name
             <input autoFocus className="field font-normal" value={name} maxLength={255} required onChange={(e) => setName(e.target.value)} />
           </label>
         )}
-        <label className="flex flex-col gap-1.5 font-medium">
+        <label className="flex flex-col gap-1.5 font-semibold">
           Folder
           <input
             className="field font-normal"

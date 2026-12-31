@@ -20,7 +20,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
         <section
           id="uploads"
           aria-label="Uploads"
-          className="fixed inset-x-4 bottom-4 z-10 flex max-h-80 flex-col rounded-lg border border-transparent bg-page shadow-overlay sm:start-auto sm:end-6 sm:bottom-6 sm:w-96"
+          className="raised fixed inset-x-4 bottom-4 z-10 flex max-h-80 flex-col sm:start-auto sm:end-6 sm:bottom-6 sm:w-96"
         >
           <div className="flex items-center justify-between py-2 ps-4 pe-2">
             <h2 className="font-semibold tabular-nums">{title}</h2>
@@ -43,7 +43,7 @@ export function UploadPanel({ uploads, active, retry, remove, clear }: ReturnTyp
                     <progress
                       aria-label={upload.file.name}
                       value={upload.progress}
-                      className="block h-1 w-full appearance-none overflow-hidden rounded-sm bg-line/40 [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-ink"
+                      className="block h-1 w-full appearance-none overflow-hidden bg-line/40 [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-ink"
                     />
                   )}
                 </div>
