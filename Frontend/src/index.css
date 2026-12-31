@@ -25,7 +25,6 @@
 
   --color-*: initial;
   --color-page: light-dark(#fff0dc, #07080f);
-  --color-raised: light-dark(#fffaf2, #14151d);
   --color-grain: light-dark(#ecd3b3, #30333f);
   --color-line: light-dark(#8a7a64, #756e66);
   --color-ink: light-dark(#07080f, #fff0dc);
@@ -49,7 +48,8 @@
   :root {
     color-scheme: light dark;
     /* One 2px pixel in every 16px square. */
-    background: conic-gradient(from 270deg at 2px 2px, var(--color-grain) 25%, #0000 0) 0 0 / 16px 16px var(--color-page);
+    --grain: conic-gradient(from 270deg at 2px 2px, var(--color-grain) 25%, #0000 0);
+    background: var(--grain) 0 0 / 16px 16px var(--color-page);
   }
   body {
     @apply font-sans text-body text-ink antialiased;
@@ -82,11 +82,12 @@
 }
 
 @utility button {
-  @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-2 border border-line px-3 whitespace-nowrap sm:px-4 hover:not-disabled:border-ink hover:not-disabled:bg-ink hover:not-disabled:text-page disabled:cursor-default disabled:opacity-50;
+  background: var(--fill, none);
+  @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-2 border border-line px-3 whitespace-nowrap sm:px-4 hover:not-disabled:border-ink hover:not-disabled:bg-ink hover:not-disabled:bg-none hover:not-disabled:text-page disabled:cursor-default disabled:opacity-50;
 }
 
 @utility button-primary {
-  @apply button border-ink bg-ink font-semibold text-page hover:not-disabled:bg-raised hover:not-disabled:text-ink;
+  @apply button border-ink bg-ink bg-none font-semibold text-page hover:not-disabled:bg-page hover:not-disabled:text-ink;
 }
 
 @utility icon-button {
@@ -105,20 +106,23 @@
 }
 
 @utility field {
-  @apply min-h-10 min-w-0 border border-line bg-transparent px-3 text-input placeholder:text-muted sm:text-body;
+  background: var(--fill, none);
+  @apply min-h-10 min-w-0 border border-line px-3 text-input placeholder:text-muted sm:text-body;
 }
 
 /* For what covers the page: menus, dialogs, panels, notifications. Casts a shadow of pixels, so it must not clip its content. */
 @utility raised {
-  @apply isolate border border-ink bg-raised;
-  /* Pixels that thin out from the top edge. */
+  @apply isolate border border-ink bg-page;
+  /* Fields and buttons in here show the page's grain, its rows centered so they clear the text. */
+  --fill: var(--grain) 7px calc(50% - 1px) / 16px 16px var(--color-page);
+  /* Rows of zigzag, close enough to read as a richer shade than the page. */
   &::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background: var(--color-grain);
-    mask: url('./fade.svg') repeat-x;
+    mask: url('./zigzag.svg');
     pointer-events: none;
   }
   &::after {
