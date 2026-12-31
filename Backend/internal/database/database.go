@@ -1,77 +1,69 @@
 package database
 
 import (
-	"filevault-backend/internal/config"
-	"filevault-backend/internal/models"
 	"fmt"
-	"log"
 	"time"
+
+	"filevault-backend/internal/models"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-type Database struct {
-	DB *gorm.DB
-}
-
-func Connect(cfg *config.Config) (*Database, error) {
-	gormLogger := logger.Default
-	if cfg.GinMode == "release" {
-		gormLogger = logger.Default.LogMode(logger.Silent)
-	} else {
-		gormLogger = logger.Default.LogMode(logger.Info)
-	}
-
-	db, err := gorm.Open(postgres.Open(cfg.DatabaseURL()), &gorm.Config{
-		Logger: gormLogger,
-		NowFunc: func() time.Time {
-			return time.Now().UTC()
-		},
+func Connect(url string) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(url), &gorm.Config{
+		Logger:  logger.Default.LogMode(logger.Error),
+		NowFunc: func() time.Time { return time.Now().UTC() },
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to database: %w", err)
+		return nil, fmt.Errorf("connect to database: %w", err)
 	}
-
-	sqlDB, err := db.DB()
+	pool, err := db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
+		return nil, err
 	}
+	pool.SetMaxIdleConns(10)
+	pool.SetMaxOpenConns(30)
+	pool.SetConnMaxLifetime(time.Hour)
 
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(30)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-
-	if err := sqlDB.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping database: %w", err)
+	if err := migrate(db); err != nil {
+		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-
-	log.Println("Database connection established successfully")
-	return &Database{DB: db}, nil
+	return db, nil
 }
 
-func (d *Database) AutoMigrate() error {
-	log.Println("Running database migrations...")
-
-	err := d.DB.AutoMigrate(
-		&models.User{},
-		&models.FileHash{},
-		&models.UserFile{},
-		&models.ShareLink{},
-	)
-	if err != nil {
-		return fmt.Errorf("failed to run migrations: %w", err)
-	}
-
-	log.Println("Database migrations completed successfully")
-	return nil
-}
-
-func (d *Database) Close() error {
-	sqlDB, err := d.DB.DB()
-	if err != nil {
-		return err
-	}
-	return sqlDB.Close()
+func migrate(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Instances that start together migrate one after the other.
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(1)").Error; err != nil {
+			return err
+		}
+		// Version 1 soft-deleted share links and kept a separate public flag. Links that were
+		// switched off must be gone before the code stops looking at those columns.
+		v1 := tx.Migrator().HasTable("share_links") && tx.Migrator().HasColumn(&models.ShareLink{}, "deleted_at")
+		if v1 {
+			if err := tx.Exec(`DELETE FROM share_links s USING user_files f WHERE f.id = s.user_file_id
+				AND (s.deleted_at IS NOT NULL OR NOT f.is_public
+				OR s.id > (SELECT min(o.id) FROM share_links o WHERE o.user_file_id = s.user_file_id AND o.deleted_at IS NULL))`).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.AutoMigrate(&models.User{}, &models.FileHash{}, &models.UserFile{}, &models.ShareLink{}, &models.Upload{}); err != nil {
+			return err
+		}
+		if !v1 {
+			return nil
+		}
+		for _, sql := range []string{
+			"UPDATE share_links s SET downloads = f.download_count FROM user_files f WHERE f.id = s.user_file_id",
+			"UPDATE user_files f SET mime_type = h.mime_type FROM file_hashes h WHERE h.hash = f.file_hash AND h.mime_type IS NOT NULL",
+			"ALTER TABLE share_links DROP COLUMN deleted_at",
+		} {
+			if err := tx.Exec(sql).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -2,175 +2,143 @@ package storage
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"filevault-backend/internal/config"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
-	"github.com/minio/minio-go/v7/pkg/tags"
+	"github.com/minio/minio-go/v7/pkg/lifecycle"
 )
 
-type MinIOStorage struct {
-	client   *minio.Client
-	bucket   string
-	useSSL   bool
-	endpoint string
+var ErrNotFound = errors.New("object not found")
+
+const (
+	stagingPrefix = "staging/" // unfinished uploads, which the bucket deletes by itself
+	BlobPrefix    = "blobs/"   // verified content, named by its hash
+)
+
+type MinIO struct {
+	client *minio.Client // talks to storage
+	signer *minio.Client // signs URLs for the address browsers use
+	bucket string
 }
 
-func NewMinIOStorage(cfg *config.Config) (*MinIOStorage, error) {
-	// Initialize MinIO client
-	client, err := minio.New(cfg.MinIOEndpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
-		Secure: cfg.MinIOUseSSL,
-	})
+func New(ctx context.Context, cfg *config.Config) (*MinIO, error) {
+	client, err := connect(cfg.MinIOEndpoint, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create MinIO client: %w", err)
+		return nil, err
 	}
-
-	storage := &MinIOStorage{
-		client:   client,
-		bucket:   cfg.MinIOBucket,
-		useSSL:   cfg.MinIOUseSSL,
-		endpoint: cfg.MinIOEndpoint,
+	signer, err := connect(cfg.MinIOPublicURL, cfg)
+	if err != nil {
+		return nil, err
 	}
-
-	// Ensure bucket exists
-	if err := storage.ensureBucket(context.Background()); err != nil {
-		return nil, fmt.Errorf("failed to ensure bucket exists: %w", err)
-	}
-
-	return storage, nil
+	m := &MinIO{client: client, signer: signer, bucket: cfg.MinIOBucket}
+	return m, m.setUpBucket(ctx)
 }
 
-func (m *MinIOStorage) ensureBucket(ctx context.Context) error {
+func connect(address string, cfg *config.Config) (*minio.Client, error) {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("invalid storage address %q", address)
+	}
+	return minio.New(u.Host, &minio.Options{
+		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
+		Secure: u.Scheme == "https",
+		Region: "us-east-1", // a fixed region lets URLs be signed without a network call
+	})
+}
+
+func (m *MinIO) setUpBucket(ctx context.Context) error {
 	exists, err := m.client.BucketExists(ctx, m.bucket)
 	if err != nil {
-		return fmt.Errorf("failed to check if bucket exists: %w", err)
+		return fmt.Errorf("reach storage: %w", err)
 	}
-
 	if !exists {
-		err = m.client.MakeBucket(ctx, m.bucket, minio.MakeBucketOptions{})
-		if err != nil {
-			return fmt.Errorf("failed to create bucket: %w", err)
+		if err := m.client.MakeBucket(ctx, m.bucket, minio.MakeBucketOptions{}); err != nil {
+			return fmt.Errorf("create bucket: %w", err)
 		}
 	}
-
-	return nil
-}
-
-// UploadFile uploads a file to MinIO and returns the object key
-func (m *MinIOStorage) UploadFile(ctx context.Context, objectKey string, reader io.Reader, size int64, contentType string) error {
-	_, err := m.client.PutObject(ctx, m.bucket, objectKey, reader, size, minio.PutObjectOptions{
-		ContentType: contentType,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to upload file: %w", err)
+	// Every download goes through a signed URL, so nothing in the bucket is public.
+	if err := m.client.SetBucketPolicy(ctx, m.bucket, ""); err != nil {
+		return fmt.Errorf("clear bucket policy: %w", err)
 	}
-
-	return nil
-}
-
-// GetFileURL generates a presigned URL for file download
-func (m *MinIOStorage) GetFileURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	url, err := m.client.PresignedGetObject(ctx, m.bucket, objectKey, expiry, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned URL: %w", err)
-	}
-
-	return url.String(), nil
-}
-
-// GetUploadURL generates a presigned URL for file upload
-func (m *MinIOStorage) GetUploadURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	url, err := m.client.PresignedPutObject(ctx, m.bucket, objectKey, expiry)
-	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned upload URL: %w", err)
-	}
-
-	return url.String(), nil
-}
-
-// DeleteFile deletes a file from MinIO
-func (m *MinIOStorage) DeleteFile(ctx context.Context, objectKey string) error {
-	err := m.client.RemoveObject(ctx, m.bucket, objectKey, minio.RemoveObjectOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to delete file: %w", err)
-	}
-
-	return nil
-}
-
-// GetFileInfo returns information about a file
-func (m *MinIOStorage) GetFileInfo(ctx context.Context, objectKey string) (*minio.ObjectInfo, error) {
-	info, err := m.client.StatObject(ctx, m.bucket, objectKey, minio.StatObjectOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get file info: %w", err)
-	}
-
-	return &info, nil
-}
-
-// ListFiles lists files with a prefix
-func (m *MinIOStorage) ListFiles(ctx context.Context, prefix string) ([]minio.ObjectInfo, error) {
-	var objects []minio.ObjectInfo
-
-	objectCh := m.client.ListObjects(ctx, m.bucket, minio.ListObjectsOptions{
-		Prefix:    prefix,
-		Recursive: true,
-	})
-
-	for object := range objectCh {
-		if object.Err != nil {
-			return nil, fmt.Errorf("failed to list objects: %w", object.Err)
-		}
-		objects = append(objects, object)
-	}
-
-	return objects, nil
-}
-
-// SetObjectTags sets tags on an object
-func (m *MinIOStorage) SetObjectTags(ctx context.Context, objectKey string, tagMap map[string]string) error {
-	// Convert map to MinIO tags format
-	objectTags, err := tags.NewTags(tagMap, false)
-	if err != nil {
-		return fmt.Errorf("failed to create tags: %w", err)
-	}
-
-	err = m.client.PutObjectTagging(ctx, m.bucket, objectKey, objectTags, minio.PutObjectTaggingOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to set object tags: %w", err)
+	rules := lifecycle.NewConfiguration()
+	rules.Rules = []lifecycle.Rule{{
+		ID:         "expire-staging",
+		Status:     "Enabled",
+		RuleFilter: lifecycle.Filter{Prefix: stagingPrefix},
+		Expiration: lifecycle.Expiration{Days: 1},
+	}}
+	if err := m.client.SetBucketLifecycle(ctx, m.bucket, rules); err != nil {
+		return fmt.Errorf("set bucket lifecycle: %w", err)
 	}
 	return nil
 }
 
-// GetObjectTags gets tags from an object
-func (m *MinIOStorage) GetObjectTags(ctx context.Context, objectKey string) (map[string]string, error) {
-	tags, err := m.client.GetObjectTagging(ctx, m.bucket, objectKey, minio.GetObjectTaggingOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get object tags: %w", err)
-	}
-	return tags.ToMap(), nil
+func (m *MinIO) Ping(ctx context.Context) error {
+	_, err := m.client.BucketExists(ctx, m.bucket)
+	return err
 }
 
-// RemoveObjectTags removes all tags from an object
-func (m *MinIOStorage) RemoveObjectTags(ctx context.Context, objectKey string) error {
-	err := m.client.RemoveObjectTagging(ctx, m.bucket, objectKey, minio.RemoveObjectTaggingOptions{})
+// UploadURL signs a PUT for one exact piece of content. The checksum and length are part of the
+// signature, so storage itself rejects any other bytes.
+func (m *MinIO) UploadURL(ctx context.Context, uploadID, hash string, size int64, ttl time.Duration) (string, map[string]string, error) {
+	sum, err := hex.DecodeString(hash)
 	if err != nil {
-		return fmt.Errorf("failed to remove object tags: %w", err)
+		return "", nil, err
 	}
-	return nil
+	checksum := base64.StdEncoding.EncodeToString(sum)
+	signed := http.Header{}
+	signed.Set("X-Amz-Checksum-Sha256", checksum)
+	signed.Set("Content-Length", strconv.FormatInt(size, 10))
+	u, err := m.signer.PresignHeader(ctx, http.MethodPut, m.bucket, stagingPrefix+uploadID, ttl, nil, signed)
+	if err != nil {
+		return "", nil, err
+	}
+	return u.String(), map[string]string{"x-amz-checksum-sha256": checksum}, nil
 }
 
-// GetPublicFileURL generates a clean public URL for tagged objects
-func (m *MinIOStorage) GetPublicFileURL(objectKey string) string {
-	// Generate clean public URL without authentication
-	scheme := "http"
-	if m.useSSL {
-		scheme = "https"
+// Promote copies a finished upload to its permanent, content-addressed key and returns that key.
+func (m *MinIO) Promote(ctx context.Context, uploadID, hash string) (string, error) {
+	key := BlobPrefix + hash
+	_, err := m.client.CopyObject(ctx,
+		minio.CopyDestOptions{Bucket: m.bucket, Object: key},
+		minio.CopySrcOptions{Bucket: m.bucket, Object: stagingPrefix + uploadID})
+	if minio.ToErrorResponse(err).Code == "NoSuchKey" {
+		return "", ErrNotFound
 	}
-	return fmt.Sprintf("%s://%s/%s/%s", scheme, m.endpoint, m.bucket, objectKey)
+	return key, err
+}
+
+func (m *MinIO) DiscardUpload(ctx context.Context, uploadID string) error {
+	return m.Delete(ctx, stagingPrefix+uploadID)
+}
+
+func (m *MinIO) Delete(ctx context.Context, key string) error {
+	return m.client.RemoveObject(ctx, m.bucket, key, minio.RemoveObjectOptions{})
+}
+
+// DownloadURL signs a GET that serves the object under the user's own file name and type.
+func (m *MinIO) DownloadURL(ctx context.Context, key, filename, mimeType string, inline bool, ttl time.Duration) (string, error) {
+	disposition := "attachment"
+	if inline {
+		disposition = "inline"
+	}
+	query := url.Values{}
+	query.Set("response-content-disposition", mime.FormatMediaType(disposition, map[string]string{"filename": filename}))
+	query.Set("response-content-type", mimeType)
+	u, err := m.signer.PresignedGetObject(ctx, m.bucket, key, ttl, query)
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
 }

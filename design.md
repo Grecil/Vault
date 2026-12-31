@@ -1,155 +1,72 @@
-## High-Level Architecture
+# Design
 
-**Key Components:**
-- **Frontend**: Modern React SPA with TypeScript and Tailwind CSS
-- **Backend**: RESTful API service built with Go and Gin framework
-- **Authentication**: Clerk handles all user authentication and session management
-- **Storage**: MinIO for file storage, PostgreSQL for metadata
-- **Deployment**: Railway platform with containerized services
-
-## Tech Stack
-
-### Frontend
-- **React 19 + TypeScript** - Modern UI framework with type safety
-- **Vite** - Fast development server and build tool
-- **Tailwind CSS** - Utility-first CSS framework for styling
-- **Clerk React** - Complete authentication solution
-- **React Router** - Client-side routing
-- **React Dropzone** - Drag & drop file upload interface
-- **Fuse.js** - Fuzzy search for file filtering
-
-### Backend
-- **Go 1.25** - High-performance compiled language
-- **Gin Framework** - Fast HTTP web framework
-- **GORM** - Object-relational mapping with PostgreSQL
-- **Clerk Go SDK** - Server-side authentication validation
-- **MinIO Go SDK** - S3-compatible object storage client
-- **UUID** - Unique identifier generation
-
-### Infrastructure
-- **PostgreSQL** - Primary database for metadata and user data
-- **MinIO** - S3-compatible object storage for files
-- **Railway** - Cloud deployment platform
-- **Nginx** - Static file serving and reverse proxy
-- **Docker** - Containerization for consistent deployments
-
-## Database Design
-
-### Core Tables
-```sql
-Users
-- id (string, PK) -- Clerk user ID
-- role (enum: user, admin)
-- storage_quota (bigint)
-- storage_used (bigint)
-- created_at, updated_at, deleted_at (timestamps)
-
-FileHashes  
-- hash (string, PK) -- SHA256 file hash for deduplication
-- size (bigint)
-- mime_type (string)
-- reference_count (int) -- How many users reference this file
-- minio_key (string) -- Object key in MinIO storage
-- created_at, updated_at (timestamps)
-
-UserFiles
-- id (UUID, PK)
-- user_id (string, FK) -- References Users.id
-- file_hash (string, FK) -- References FileHashes.hash
-- filename (string) -- User-defined filename
-- is_public (boolean) -- Public sharing flag
-- download_count (int) -- Download statistics
-- uploaded_at, updated_at, deleted_at (timestamps)
-
-ShareLinks
-- id (string, PK) -- Short random ID (8 chars)
-- user_file_id (UUID, FK) -- References UserFiles.id
-- created_at, updated_at, deleted_at (timestamps)
+```
+            session token
+ Browser ───────────────────► Go API ───► PostgreSQL   users, files, links, uploads
+    │                            │
+    │  signed URLs               └──────► MinIO        checks, copies and deletes objects
+    └───────────────────────────────────► MinIO        file content, both ways
 ```
 
-### Key Design Principles
-- **File Deduplication**: Same file content stored once in MinIO, referenced by multiple users
-- **Reference Counting**: Files are only deleted from storage when no users reference them
-- **Public Sharing**: Files can be made public with clean shareable URLs
-- **Storage Quotas**: Per-user storage limits with usage tracking
+The API never handles file content. It decides who may do what and signs short-lived URLs, and the browser exchanges the bytes with storage directly. The API therefore stays small, and large files cost it nothing.
 
-## How It All Works
+## Data
 
-### File Upload Flow
-1. **Frontend**: User drags/drops files into React upload component
-2. **Hash Calculation**: Client calculates SHA256 hash of file content
-3. **Upload Request**: Frontend requests presigned upload URL from backend
-4. **Authentication**: Clerk token validated, user quota checked
-5. **Deduplication Check**: Backend checks if file hash already exists
-6. **Storage**:
-   - If new: Upload file to MinIO, create FileHash record
-   - If exists: Skip upload, increment reference count
-7. **Metadata**: Create UserFile record linking user to file
-8. **Response**: Return file metadata to frontend
+| Table | Holds |
+|---|---|
+| `users` | Clerk user id, role, quota |
+| `file_hashes` | One row per stored object: SHA-256, size, object key |
+| `user_files` | A user's file: name, folder, type, and the hash it points to |
+| `share_links` | At most one link per file, with password hash, expiry and download count |
+| `uploads` | Uploads in progress, which also reserve their size against the quota |
 
-### File Access & Sharing Flow
-1. **File List**: Backend returns user's files with metadata
-2. **Download**: Generate MinIO presigned URL for secure direct download with short ttl
-3. **Public Sharing**: 
-   - User toggles file to public
-   - Backend creates ShareLink with short random ID and sets `public=true` tag on MinIO object
-   - Clean shareable URL: `/share/{id}`
+Used storage and the number of references to an object are always computed from `user_files`. Stored counters would be faster to read, but they drift as soon as one code path forgets them.
 
-### User Interface Features
-- **Dashboard**: File management with grid/list views
-- **Drag & Drop**: Intuitive file upload with progress indicators
-- **Search & Filter**: Real-time file search with fuzzy matching
-- **Dark Mode**: Theme toggle with system preference detection
-- **Storage Stats**: Visual storage usage and quota information
-- **Landing Page**: Marketing site with feature showcase
+## Upload
 
-### Admin Operations
-1. **Role-Based Access**: Clerk manages user roles (user/admin)
-2. **Admin Panel**: Separate routes for user and file management
-3. **User Management**: View all users, update roles and quotas
-4. **System Statistics**: Storage analytics and platform metrics
-5. **File Oversight**: View and manage all files across users
+1. The browser hashes the file and calls `POST /uploads`.
+2. The API checks the quota, records the upload, and signs a `PUT` to `staging/<upload id>`. The signature covers the SHA-256 checksum and the length.
+3. The browser sends the content. Storage hashes it and rejects anything that does not match.
+4. `POST /uploads/:id/complete` copies the object to `blobs/<hash>` and creates the file.
 
-### Security & Performance
-- **Authentication**: Clerk handles all auth flows and session management
-- **Rate Limiting**: Built-in request rate limiting per user
-- **File Deduplication**: Reduces storage costs by storing identical files once
-- **Presigned URLs**: Direct MinIO access without backend bottlenecks
-- **Reference Counting**: Files physically deleted only when no users reference them
+**The hash is never taken on trust.** Object keys come from hashes, so a false hash would let one user replace another user's content. Making storage verify it costs the API nothing.
 
+**Two locations.** The signed URL stays valid for 15 minutes. It only reaches the staging key, so it cannot change a file that is already complete. Abandoned objects are removed by a bucket lifecycle rule.
 
-## Deployment Architecture
+**Deduplication across users, shortcut only for yourself.** Content is stored once for everybody. But the upload is skipped only if you already own that content. If knowing a hash were enough, it would work as a download link for other people's files.
 
-### Railway Platform Services
-```
-Production Environment:
-├── Frontend Service (React + Nginx)
-│   ├── Static file serving
-│   ├── SPA routing support
-│   └── Environment: VITE_API_URL, VITE_CLERK_PUBLISHABLE_KEY
-├── Backend Service (Go API)
-│   ├── RESTful API endpoints
-│   ├── Clerk authentication
-│   ├── File upload/download logic
-│   └── Environment: DATABASE_URL, CLERK_SECRET_KEY, MINIO_*
-├── PostgreSQL Database
-│   ├── Managed database service
-│   ├── Automatic backups
-│   └── Connection pooling
-└── MinIO Storage Service
-    ├── S3-compatible object storage
-    └── Persistent volume mounting
-```
+**Completing is idempotent.** The file takes over the upload's id. A repeated request finds that file and returns it.
 
-### Service Communication
-- **Frontend ↔ Backend**: HTTPS REST API calls
-- **Backend ↔ Database**: Direct PostgreSQL connection
-- **Backend ↔ MinIO**: Internal network communication
-- **Frontend ↔ MinIO**: Direct presigned URL downloads
-- **Authentication**: Clerk manages tokens and validation
+## Concurrency
 
-### Environment Configuration
-- **Development**: Local Docker Compose setup
-- **Production**: Railway platform with environment variables
-- **Security**: All sensitive data in environment variables
-- **Scaling**: Horizontal scaling ready for backend services
+| Race | Solution |
+|---|---|
+| Last copy is deleted while the same content is uploaded | Both take a Postgres advisory lock on the hash. A row lock would not work, because the row may not exist yet. |
+| Parallel uploads pass the quota check together | Row lock on the user, and pending uploads count as used |
+| Several first requests create the same user | `INSERT … ON CONFLICT DO NOTHING`, then read |
+| Downloads beyond the limit of a link | Check and increment in one `UPDATE` |
+| Two instances migrate at once | Advisory lock around the migration |
+
+When the last reference goes, the object is deleted before the transaction commits. If the commit then fails, the file is still listed and can be deleted again. The other order could leave objects that nothing refers to.
+
+## Sharing
+
+A link is a random 128-bit id that opens a page with the file's name and size. Downloading checks the expiry, password and limit, then returns a URL signed for five minutes. Nothing in the bucket is public, so removing a link works at once, apart from URLs signed in the last five minutes.
+
+Every download carries the user's own file name. Only types that cannot run scripts open in the browser. HTML and SVG are always sent as downloads.
+
+## Listing
+
+Lists use keyset pagination: the cursor holds the sort value and id of the last row. Deep pages stay fast, and new uploads do not shift rows between pages. Search and sorting run in the database, because the browser only has part of the list. `ILIKE '%…%'` reads all files of one user, which is fine for thousands of files. Beyond that, a trigram index is the next step.
+
+## Trash
+
+Deleting hides a file and pauses its link. An hourly job deletes files after 30 days in the trash. Until then they count against the quota. The job is safe to run on several instances at once.
+
+## Limits
+
+- Requests pass a token bucket per user, or per address on public routes. Password attempts have a slower one.
+- Forwarding headers are ignored unless `CLIENT_IP_HEADER` names the one your proxy sets, because clients can forge them.
+- Buckets are kept in memory, so each instance counts for itself. More than one instance needs a shared store such as Redis.
+- Session tokens are verified locally with Clerk's public keys, which are cached for an hour.
+- Files are limited to `MAX_FILE_SIZE_MB`. The browser reads a whole file to hash it, so files of several hundred MB would need multipart uploads with a checksum per part.

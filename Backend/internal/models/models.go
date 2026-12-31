@@ -1,92 +1,67 @@
 package models
 
 import (
-	"math/rand"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-type User struct {
-	ID           string         `json:"id" gorm:"primaryKey;type:varchar(255)"`
-	Role         UserRole       `json:"role" gorm:"type:varchar(20);default:user"`
-	StorageQuota int64          `json:"storage_quota" gorm:"default:10485760"` // 10MB default
-	StorageUsed  int64          `json:"storage_used" gorm:"default:0"`
-	CreatedAt    time.Time      `json:"created_at"`
-	UpdatedAt    time.Time      `json:"updated_at"`
-	DeletedAt    gorm.DeletedAt `json:"-" gorm:"index"`
-
-	UserFiles []UserFile `json:"user_files" gorm:"foreignKey:UserID"`
-}
-
-type UserRole string
-
 const (
-	UserRoleUser  UserRole = "user"
-	UserRoleAdmin UserRole = "admin"
+	RoleUser  = "user"
+	RoleAdmin = "admin"
 )
 
+type User struct {
+	ID           string    `json:"id" gorm:"primaryKey;type:varchar(255)"` // Clerk user id
+	Role         string    `json:"role" gorm:"type:varchar(20);not null;default:user"`
+	StorageQuota int64     `json:"storage_quota" gorm:"not null"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"-"`
+}
+
+// FileHash is one stored object. Files with the same content share it.
 type FileHash struct {
-	Hash           string    `json:"hash" gorm:"primaryKey;type:varchar(64)"` // SHA256 hash
-	Size           int64     `json:"size"`
-	MimeType       string    `json:"mime_type" gorm:"type:varchar(255)"`
-	ReferenceCount int       `json:"reference_count" gorm:"default:0"`
-	MinIOKey       string    `json:"minio_key" gorm:"type:varchar(255)"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
-
-	UserFiles []UserFile `json:"user_files" gorm:"foreignKey:FileHash"`
+	Hash      string `gorm:"primaryKey;type:varchar(64)"` // SHA-256, hex
+	Size      int64  `gorm:"not null"`
+	MinIOKey  string `gorm:"type:varchar(255);not null"`
+	CreatedAt time.Time
 }
 
+// UserFile is a user's named reference to a FileHash. DeletedAt means it is in the trash.
 type UserFile struct {
-	ID            uuid.UUID      `json:"id" gorm:"type:uuid;primary_key;default:gen_random_uuid()"`
-	UserID        string         `json:"user_id" gorm:"type:varchar(255);not null;index"`
-	FileHash      string         `json:"file_hash" gorm:"type:varchar(64);not null;index"`
-	Filename      string         `json:"filename" gorm:"type:varchar(255);not null"`
-	IsPublic      bool           `json:"is_public" gorm:"default:false"`
-	DownloadCount int            `json:"download_count" gorm:"default:0"`
-	UploadedAt    time.Time      `json:"uploaded_at"`
-	UpdatedAt     time.Time      `json:"updated_at"`
-	DeletedAt     gorm.DeletedAt `json:"-" gorm:"index"`
+	ID         uuid.UUID      `gorm:"type:uuid;primaryKey"`
+	UserID     string         `gorm:"type:varchar(255);not null;index:idx_user_files_listing,priority:1"`
+	FileHash   string         `gorm:"type:varchar(64);not null;index"`
+	Filename   string         `gorm:"type:varchar(255);not null"`
+	Folder     string         `gorm:"type:varchar(100);not null;default:''"`
+	MimeType   string         `gorm:"type:varchar(255);not null;default:''"`
+	UploadedAt time.Time      `gorm:"not null;autoCreateTime;index:idx_user_files_listing,priority:2"`
+	DeletedAt  gorm.DeletedAt `gorm:"index"`
 
-	User     User     `json:"user" gorm:"foreignKey:UserID"`
-	FileData FileHash `json:"file_data" gorm:"foreignKey:FileHash"`
+	User  User       `gorm:"foreignKey:UserID"`
+	Blob  FileHash   `gorm:"foreignKey:FileHash"`
+	Share *ShareLink `gorm:"foreignKey:UserFileID"`
 }
 
-func (u *UserFile) BeforeCreate(tx *gorm.DB) error {
-	if u.ID == uuid.Nil {
-		u.ID = uuid.New()
-	}
-	u.UploadedAt = time.Now().UTC()
-	return nil
-}
-
-// ShareLink represents a clean shareable link for public files
 type ShareLink struct {
-	ID         string         `json:"id" gorm:"primaryKey;type:varchar(8)"` // Short random ID
-	UserFileID uuid.UUID      `json:"user_file_id" gorm:"type:uuid;not null;index"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
-	DeletedAt  gorm.DeletedAt `json:"-" gorm:"index"`
-
-	UserFile UserFile `json:"user_file" gorm:"foreignKey:UserFileID"`
+	ID           string    `gorm:"primaryKey;type:varchar(32)"`
+	UserFileID   uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:uq_share_links_file"`
+	PasswordHash string    `gorm:"type:varchar(72);not null;default:''"`
+	ExpiresAt    *time.Time
+	MaxDownloads *int
+	Downloads    int `gorm:"not null;default:0"`
+	CreatedAt    time.Time
 }
 
-func (s *ShareLink) BeforeCreate(tx *gorm.DB) error {
-	if s.ID == "" {
-		s.ID = GenerateRandomID(8)
-	}
-	s.CreatedAt = time.Now().UTC()
-	return nil
-}
-
-// GenerateRandomID creates a random alphanumeric ID of specified length
-func GenerateRandomID(length int) string {
-	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	result := make([]byte, length)
-	for i := range result {
-		result[i] = charset[rand.Intn(len(charset))]
-	}
-	return string(result)
+// Upload is a file on its way in. Until it expires it also reserves its size against the quota.
+type Upload struct {
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
+	UserID    string    `gorm:"type:varchar(255);not null;index"`
+	FileHash  string    `gorm:"type:varchar(64);not null"`
+	Size      int64     `gorm:"not null"`
+	Filename  string    `gorm:"type:varchar(255);not null"`
+	Folder    string    `gorm:"type:varchar(100);not null;default:''"`
+	MimeType  string    `gorm:"type:varchar(255);not null;default:''"`
+	ExpiresAt time.Time `gorm:"not null;index"`
 }

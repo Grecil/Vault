@@ -1,33 +1,12 @@
-# Multi-stage build for Railway deployment
-FROM golang:1.25-alpine AS builder
-
+FROM golang:1.26-alpine AS builder
 WORKDIR /app
-
-# Copy go mod and sum files
 COPY go.mod go.sum ./
-
-# Download dependencies
 RUN go mod download
-
-# Copy source code
 COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/server
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main cmd/server/main.go
-
-# Production stage
-FROM alpine:latest
-
-# Install ca-certificates for HTTPS requests
+FROM alpine:3
 RUN apk --no-cache add ca-certificates
-
-WORKDIR /root/
-
-# Copy the binary from builder stage
-COPY --from=builder /app/main .
-
-# Railway provides PORT environment variable
-EXPOSE $PORT
-
-# Run the binary
-CMD ["./main"]
+COPY --from=builder /server /server
+USER nobody
+CMD ["/server"]
