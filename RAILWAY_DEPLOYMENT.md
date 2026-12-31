@@ -42,6 +42,7 @@ Then open `https://<backend>/health`. It reports whether the database and the st
 
 The backend updates the database when it starts. Existing files and share links keep working. Back up the database first, because version 1 cannot run on it afterwards.
 
+- Give MinIO a public domain and add `MINIO_PUBLIC_URL`, or uploads, downloads and previews fail.
 - Add `APP_URL`, or old share links redirect to localhost.
 - Add `CLIENT_IP_HEADER`, or all visitors share one rate limit.
 - Raise `RATE_LIMIT_PER_SECOND` and `RATE_LIMIT_BURST_SIZE` if you had set the old defaults of 2 and 5.
