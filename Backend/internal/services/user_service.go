@@ -1,264 +1,137 @@
 package services
 
 import (
-	"fmt"
-	"time"
+	"context"
+	"errors"
 
+	"filevault-backend/internal/apperr"
 	"filevault-backend/internal/config"
 	"filevault-backend/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type UserService struct {
-	db  *gorm.DB
-	cfg *config.Config
+	db    *gorm.DB
+	files *FileService
+	cfg   *config.Config
 }
 
-func NewUserService(db *gorm.DB, cfg *config.Config) *UserService {
-	return &UserService{
-		db:  db,
-		cfg: cfg,
-	}
+func NewUserService(db *gorm.DB, files *FileService, cfg *config.Config) *UserService {
+	return &UserService{db: db, files: files, cfg: cfg}
 }
 
-// GetOrCreateUser finds existing user or creates new one based on Clerk user ID
-func (s *UserService) GetOrCreateUser(clerkUserID, email, firstName, lastName string) (*models.User, error) {
+// GetOrCreate returns the user, adding them on their first request. The dashboard sends several
+// requests at once, so two of them may try to create the same user.
+func (s *UserService) GetOrCreate(ctx context.Context, id string) (*models.User, error) {
+	db := s.db.WithContext(ctx)
 	var user models.User
-
-	err := s.db.Where("id = ?", clerkUserID).First(&user).Error
-	if err == nil {
-		// User exists, update role in case it changed
-		return &user, nil
+	err := db.First(&user, "id = ?", id).Error
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return &user, err
 	}
-
-	if err != gorm.ErrRecordNotFound {
-		return nil, fmt.Errorf("failed to query user: %w", err)
+	created := models.User{ID: id, Role: models.RoleUser, StorageQuota: s.cfg.DefaultQuota}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&created).Error; err != nil {
+		return nil, err
 	}
-
-	// Create new user with configurable storage quota
-	user = models.User{
-		ID:           clerkUserID,
-		Role:         models.UserRoleUser,
-		StorageQuota: s.cfg.DefaultStorageQuotaMB * 1024 * 1024, // Convert MB to bytes
-		StorageUsed:  0,
-		CreatedAt:    time.Now().UTC(),
-		UpdatedAt:    time.Now().UTC(),
-	}
-
-	if err := s.db.Create(&user).Error; err != nil {
-		return nil, fmt.Errorf("failed to create user: %w", err)
-	}
-
-	return &user, nil
+	return &user, db.First(&user, "id = ?", id).Error
 }
 
-// GetUser retrieves user by ID
-func (s *UserService) GetUser(userID string) (*models.User, error) {
-	var user models.User
-	err := s.db.Where("id = ?", userID).First(&user).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user: %w", err)
-	}
-	return &user, nil
+type Account struct {
+	Role         string           `json:"role"`
+	StorageUsed  int64            `json:"storage_used"`
+	StorageSaved int64            `json:"storage_saved"` // what copies of the same content would have cost
+	StorageQuota int64            `json:"storage_quota"`
+	Usage        map[string]int64 `json:"usage"` // storage used per MIME type
+	MaxFileSize  int64            `json:"max_file_size"`
+	Folders      []string         `json:"folders"`
 }
 
-// UpdateUserRole updates user role (admin function)
-func (s *UserService) UpdateUserRole(userID string, role models.UserRole) error {
-	err := s.db.Model(&models.User{}).Where("id = ?", userID).Update("role", role).Error
-	if err != nil {
-		return fmt.Errorf("failed to update user role: %w", err)
+func (s *UserService) Account(ctx context.Context, user *models.User) (*Account, error) {
+	db := s.db.WithContext(ctx)
+	var types []struct {
+		MimeType string
+		Size     int64
 	}
-	return nil
-}
-
-// UpdateStorageUsed updates user's storage usage
-func (s *UserService) UpdateStorageUsed(userID string, sizeDelta int64) error {
-	err := s.db.Model(&models.User{}).Where("id = ?", userID).
-		Update("storage_used", gorm.Expr("storage_used + ?", sizeDelta)).Error
-	if err != nil {
-		return fmt.Errorf("failed to update storage used: %w", err)
+	if err := db.Raw(`SELECT mime_type, SUM(size) AS size FROM (
+		SELECT DISTINCT ON (f.file_hash) f.mime_type, h.size FROM user_files f JOIN file_hashes h ON h.hash = f.file_hash
+		WHERE f.user_id = ? ORDER BY f.file_hash, f.uploaded_at) contents GROUP BY mime_type`, user.ID).Scan(&types).Error; err != nil {
+		return nil, err
 	}
-	return nil
-}
-
-// CheckStorageQuota checks if user has enough quota for additional storage
-func (s *UserService) CheckStorageQuota(userID string, additionalSize int64) error {
-	var user models.User
-	err := s.db.Select("storage_quota", "storage_used").Where("id = ?", userID).First(&user).Error
-	if err != nil {
-		return fmt.Errorf("failed to get user storage info: %w", err)
+	var used int64
+	usage := map[string]int64{}
+	for _, t := range types {
+		used += t.Size
+		usage[t.MimeType] = t.Size
 	}
-
-	if user.StorageUsed+additionalSize > user.StorageQuota {
-		return fmt.Errorf("storage quota exceeded: have %d bytes, need %d bytes, quota is %d bytes",
-			user.StorageUsed, additionalSize, user.StorageQuota)
-	}
-
-	return nil
-}
-
-// GetUserStorageInfo returns user's storage usage and quota
-func (s *UserService) GetUserStorageInfo(userID string) (used, quota int64, err error) {
-	var user models.User
-	err = s.db.Select("storage_quota", "storage_used").Where("id = ?", userID).First(&user).Error
-	if err != nil {
-		return 0, 0, fmt.Errorf("failed to get user storage info: %w", err)
-	}
-	return user.StorageUsed, user.StorageQuota, nil
-}
-
-// ListUsers returns paginated list of users (admin function)
-func (s *UserService) ListUsers(offset, limit int) ([]models.User, int64, error) {
-	var users []models.User
 	var total int64
-
-	// Get total count
-	if err := s.db.Model(&models.User{}).Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("failed to count users: %w", err)
+	if err := db.Raw(`SELECT COALESCE(SUM(h.size), 0) FROM user_files f JOIN file_hashes h ON h.hash = f.file_hash
+		WHERE f.user_id = ?`, user.ID).Scan(&total).Error; err != nil {
+		return nil, err
 	}
-
-	// Get paginated users
-	err := s.db.Offset(offset).Limit(limit).Find(&users).Error
-	if err != nil {
-		return nil, 0, fmt.Errorf("failed to list users: %w", err)
+	folders := []string{}
+	if err := db.Model(&models.UserFile{}).Where("user_id = ? AND folder <> ''", user.ID).
+		Distinct().Order("folder").Pluck("folder", &folders).Error; err != nil {
+		return nil, err
 	}
-
-	return users, total, nil
+	return &Account{user.Role, used, total - used, user.StorageQuota, usage, s.cfg.MaxFileSize, folders}, nil
 }
 
-// UpdateStorageQuota updates user's storage quota (admin function)
-func (s *UserService) UpdateStorageQuota(userID string, quotaMB int64) error {
-	// Validate quota doesn't exceed maximum
-	if quotaMB > s.cfg.MaxStorageQuotaMB {
-		return fmt.Errorf("storage quota cannot exceed %d MB", s.cfg.MaxStorageQuotaMB)
+func (s *UserService) List(ctx context.Context, page int) (users []models.User, total int64, err error) {
+	db := s.db.WithContext(ctx)
+	if err = db.Model(&models.User{}).Count(&total).Error; err != nil {
+		return
 	}
-
-	quotaBytes := quotaMB * 1024 * 1024
-	err := s.db.Model(&models.User{}).Where("id = ?", userID).Update("storage_quota", quotaBytes).Error
-	if err != nil {
-		return fmt.Errorf("failed to update storage quota: %w", err)
-	}
-	return nil
+	err = db.Order("created_at, id").Offset((page - 1) * pageSize).Limit(pageSize).Find(&users).Error
+	return
 }
 
-// DeleteUser soft deletes a user (admin function)
-func (s *UserService) DeleteUser(userID string) error {
-	err := s.db.Where("id = ?", userID).Delete(&models.User{}).Error
-	if err != nil {
-		return fmt.Errorf("failed to delete user: %w", err)
+func (s *UserService) Update(ctx context.Context, id string, role *string, quota *int64) error {
+	changes := map[string]any{}
+	if role != nil {
+		if *role != models.RoleUser && *role != models.RoleAdmin {
+			return apperr.Invalid("Role must be user or admin")
+		}
+		changes["role"] = *role
 	}
-	return nil
+	if quota != nil {
+		if *quota <= 0 || *quota > s.cfg.MaxQuota {
+			return apperr.Invalid("Quota is out of range")
+		}
+		changes["storage_quota"] = *quota
+	}
+	if len(changes) == 0 {
+		return apperr.Invalid("Nothing to change")
+	}
+	return found(s.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Updates(changes))
 }
 
-// StorageStatistics represents comprehensive storage statistics for a user
-type StorageStatistics struct {
-	TotalStorage    int64   `json:"total_storage"`    // Deduplicated storage used in bytes
-	OriginalStorage int64   `json:"original_storage"` // Storage without deduplication in bytes
-	StorageQuota    int64   `json:"storage_quota"`    // User's storage quota in bytes
-	FileCount       int     `json:"file_count"`       // Total number of files owned
-	DuplicateCount  int     `json:"duplicate_count"`  // Number of duplicate files avoided
-	Savings         Savings `json:"savings"`          // Savings from deduplication
+// Delete removes a user with all their files. If they sign in again they start from scratch.
+func (s *UserService) Delete(ctx context.Context, id string) error {
+	if err := s.files.purgeWhere(ctx, "user_id = ?", id); err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&models.Upload{}, "user_id = ?", id).Error; err != nil {
+			return err
+		}
+		return found(tx.Delete(&models.User{}, "id = ?", id))
+	})
 }
 
-type Savings struct {
-	Bytes      int64   `json:"bytes"`      // Bytes saved through deduplication
-	Percentage float64 `json:"percentage"` // Percentage saved (0-100)
+type Stats struct {
+	Users       int64 `json:"users"`
+	Files       int64 `json:"files"`
+	FileBytes   int64 `json:"file_bytes"`   // size of all files as users see them
+	StoredBytes int64 `json:"stored_bytes"` // size actually stored
 }
 
-// GetStorageStatistics calculates comprehensive storage statistics for a user
-func (s *UserService) GetStorageStatistics(userID string) (*StorageStatistics, error) {
-	var stats StorageStatistics
-	var err error
-
-	// Get user's quota
-	var user models.User
-	err = s.db.Select("storage_quota").Where("id = ?", userID).First(&user).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user: %w", err)
-	}
-	stats.StorageQuota = user.StorageQuota
-
-	// Get total file count for this user
-	var fileCount int64
-	err = s.db.Model(&models.UserFile{}).Where("user_id = ?", userID).Count(&fileCount).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to count user files: %w", err)
-	}
-	stats.FileCount = int(fileCount)
-
-	// Calculate deduplicated storage (what the user is actually using)
-	// This is the sum of unique file sizes that this user has
-	type DeduplicatedResult struct {
-		TotalSize int64
-	}
-	var deduplicatedResult DeduplicatedResult
-
-	err = s.db.Model(&models.FileHash{}).
-		Select("COALESCE(SUM(DISTINCT file_hashes.size), 0) as total_size").
-		Joins("JOIN user_files ON file_hashes.hash = user_files.file_hash").
-		Where("user_files.user_id = ?", userID).
-		Scan(&deduplicatedResult).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to calculate deduplicated storage: %w", err)
-	}
-	stats.TotalStorage = deduplicatedResult.TotalSize
-
-	// Calculate original storage (sum of all file sizes without deduplication)
-	// This is what the storage would be if we didn't deduplicate
-	type OriginalResult struct {
-		TotalSize int64
-	}
-	var originalResult OriginalResult
-
-	err = s.db.Model(&models.UserFile{}).
-		Select("COALESCE(SUM(file_hashes.size), 0) as total_size").
-		Joins("JOIN file_hashes ON user_files.file_hash = file_hashes.hash").
-		Where("user_files.user_id = ?", userID).
-		Scan(&originalResult).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to calculate original storage: %w", err)
-	}
-	stats.OriginalStorage = originalResult.TotalSize
-
-	// Calculate duplicate count (files that would have been duplicates)
-	// This is the number of user files minus the number of unique hashes
-	type UniqueHashCount struct {
-		Count int64
-	}
-	var uniqueHashCount UniqueHashCount
-
-	err = s.db.Model(&models.UserFile{}).
-		Select("COUNT(DISTINCT file_hash) as count").
-		Where("user_id = ?", userID).
-		Scan(&uniqueHashCount).Error
-	if err != nil {
-		return nil, fmt.Errorf("failed to count unique hashes: %w", err)
-	}
-
-	stats.DuplicateCount = stats.FileCount - int(uniqueHashCount.Count)
-	if stats.DuplicateCount < 0 {
-		stats.DuplicateCount = 0 // Safety check
-	}
-
-	// Calculate savings
-	stats.Savings.Bytes = stats.OriginalStorage - stats.TotalStorage
-	if stats.Savings.Bytes < 0 {
-		stats.Savings.Bytes = 0 // Safety check
-	}
-
-	if stats.OriginalStorage > 0 {
-		stats.Savings.Percentage = float64(stats.Savings.Bytes) / float64(stats.OriginalStorage) * 100
-	} else {
-		stats.Savings.Percentage = 0
-	}
-
-	// Ensure percentage is within valid range
-	if stats.Savings.Percentage < 0 {
-		stats.Savings.Percentage = 0
-	} else if stats.Savings.Percentage > 100 {
-		stats.Savings.Percentage = 100
-	}
-
-	return &stats, nil
+func (s *UserService) Stats(ctx context.Context) (stats Stats, err error) {
+	err = s.db.WithContext(ctx).Raw(`SELECT
+		(SELECT COUNT(*) FROM users) AS users,
+		(SELECT COUNT(*) FROM user_files) AS files,
+		(SELECT COALESCE(SUM(h.size), 0) FROM user_files f JOIN file_hashes h ON h.hash = f.file_hash) AS file_bytes,
+		(SELECT COALESCE(SUM(size), 0) FROM file_hashes) AS stored_bytes`).Scan(&stats).Error
+	return
 }

@@ -1,17 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg"
-     width="32" height="32" viewBox="0 0 32 32"
-     role="img" aria-labelledby="title-file-icon-cutout">
-  <title id="title-file-icon-cutout">File icon cutout</title>
-  <mask id="icon-cutout" x="0" y="0" width="32" height="32">
-    <rect width="32" height="32" rx="8" ry="8" fill="white" />
-    <g transform="translate(6 6) scale(0.8333333)">
-      <path fill="none"
-            stroke="black"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-    </g>
-  </mask>
-  <rect width="32" height="32" rx="8" ry="8" fill="#d87943" mask="url(#icon-cutout)" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <clipPath id="a"><rect width="32" height="32" rx="7"/></clipPath>
+  <g clip-path="url(#a)">
+    <path fill="#5b9dff" d="M0 0h19v32H0z"/>
+    <path fill="#ffbe2e" d="M19 0h13v18H19z"/>
+    <path fill="#ff82b8" d="M19 18h13v14H19z"/>
+  </g>
 </svg>

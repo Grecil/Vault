@@ -1,271 +1,121 @@
 package middleware
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strings"
+	"sync"
 	"time"
 
-	"filevault-backend/internal/config"
-	"filevault-backend/internal/errors"
+	"filevault-backend/internal/apperr"
 	"filevault-backend/internal/models"
 	"filevault-backend/internal/services"
 
 	"github.com/clerk/clerk-sdk-go/v2"
-	"github.com/clerk/clerk-sdk-go/v2/jwks"
-	"github.com/clerk/clerk-sdk-go/v2/jwt"
+	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/time/rate"
 )
 
-// ClerkJWKSClient stores the JWKS client for token verification
-var ClerkJWKSClient *jwks.Client
+const userKey = "user"
 
-// InitializeClerk sets up the Clerk SDK with the secret key
-func InitializeClerk(cfg *config.Config) {
-	clerk.SetKey(cfg.ClerkSecretKey)
-
-	// Initialize JWKS client for manual verification
-	config := &clerk.ClientConfig{}
-	config.Key = clerk.String(cfg.ClerkSecretKey)
-	ClerkJWKSClient = jwks.NewClient(config)
+func User(c *gin.Context) *models.User {
+	return c.MustGet(userKey).(*models.User)
 }
 
-type AuthenticatedUser struct {
-	ID        string
-	Email     string
-	FirstName string
-	LastName  string
-	Role      models.UserRole
+// ClerkUserID verifies the session token and returns the user's id, or "" without a valid one.
+// The SDK caches Clerk's signing keys, so verifying does not need a network call.
+func ClerkUserID(r *http.Request) string {
+	var id string
+	ignore := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	clerkhttp.WithHeaderAuthorization(clerkhttp.AuthorizationFailureHandler(ignore))(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			if claims, ok := clerk.SessionClaimsFromContext(r.Context()); ok {
+				id = claims.Subject
+			}
+		})).ServeHTTP(nil, r)
+	return id
 }
 
-const UserContextKey = "user"
-
-// CORS middleware
-func CORS() gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
-		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
-		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
-
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
+func RequireUser(identify func(*http.Request) string, users *services.UserService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := identify(c.Request)
+		if id == "" {
+			apperr.Abort(c, apperr.Unauthorized)
 			return
 		}
-
-		c.Next()
-	})
-}
-
-// RequireAuth middleware validates Clerk JWT tokens using proper verification
-func RequireAuth(cfg *config.Config) gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		// Get the session token from Authorization header or __session cookie
-		sessionToken := getSessionToken(c.Request)
-		if sessionToken == "" {
-			c.JSON(http.StatusUnauthorized, errors.ErrorResponse(errors.ErrAuthRequired, "Authorization token required"))
-			c.Abort()
-			return
-		}
-
-		// Decode the session JWT to find the key ID
-		unsafeClaims, err := jwt.Decode(c.Request.Context(), &jwt.DecodeParams{
-			Token: sessionToken,
-		})
+		user, err := users.GetOrCreate(c.Request.Context(), id)
 		if err != nil {
-			c.JSON(http.StatusUnauthorized, errors.ErrorResponse(errors.ErrInvalidToken, "Invalid token format"))
-			c.Abort()
+			apperr.Abort(c, err)
 			return
 		}
-
-		// Fetch the JSON Web Key
-		jwk, err := jwt.GetJSONWebKey(c.Request.Context(), &jwt.GetJSONWebKeyParams{
-			KeyID:      unsafeClaims.KeyID,
-			JWKSClient: ClerkJWKSClient,
-		})
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, errors.ErrorResponse(errors.ErrTokenVerificationFailed, "Failed to verify token"))
-			c.Abort()
-			return
-		}
-
-		// Verify the session with 1 minute leeway for clock skew
-		claims, err := jwt.Verify(c.Request.Context(), &jwt.VerifyParams{
-			Token:  sessionToken,
-			JWK:    jwk,
-			Leeway: time.Minute, // 1 minute leeway for clock skew
-		})
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, errors.ErrorResponse(errors.ErrTokenVerificationFailed, "Token verification failed"))
-			c.Abort()
-			return
-		}
-
-		// Create authenticated user context
-		// Note: We'll get user details from the database or user API if needed
-		user := &AuthenticatedUser{
-			ID:        claims.Subject,
-			Email:     "", // We'll fetch this from Clerk User API if needed
-			FirstName: "",
-			LastName:  "",
-			Role:      models.UserRoleUser, // Default role, will be updated from DB
-		}
-
-		c.Set(UserContextKey, user)
-		c.Next()
-	})
-}
-
-// RequireAdmin middleware requires admin role
-func RequireAdmin() gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		user := GetUserFromContext(c)
-		if user == nil {
-			c.JSON(http.StatusUnauthorized, errors.ErrorResponse(errors.ErrAuthRequired, "Authentication required"))
-			c.Abort()
-			return
-		}
-
-		if user.Role != models.UserRoleAdmin {
-			c.JSON(http.StatusForbidden, errors.ErrorResponse(errors.ErrAdminAccessRequired, "Admin access required"))
-			c.Abort()
-			return
-		}
-
-		c.Next()
-	})
-}
-
-// OptionalAuth middleware validates auth if present but doesn't require it
-func OptionalAuth(cfg *config.Config) gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		// Get the session token from Authorization header or __session cookie
-		sessionToken := getSessionToken(c.Request)
-		if sessionToken == "" {
-			c.Next()
-			return
-		}
-
-		// Try to verify token, but don't abort on failure
-		unsafeClaims, err := jwt.Decode(c.Request.Context(), &jwt.DecodeParams{
-			Token: sessionToken,
-		})
-		if err != nil {
-			c.Next()
-			return
-		}
-
-		jwk, err := jwt.GetJSONWebKey(c.Request.Context(), &jwt.GetJSONWebKeyParams{
-			KeyID:      unsafeClaims.KeyID,
-			JWKSClient: ClerkJWKSClient,
-		})
-		if err != nil {
-			c.Next()
-			return
-		}
-
-		claims, err := jwt.Verify(c.Request.Context(), &jwt.VerifyParams{
-			Token:  sessionToken,
-			JWK:    jwk,
-			Leeway: time.Minute, // 1 minute leeway for clock skew
-		})
-		if err != nil {
-			c.Next()
-			return
-		}
-
-		user := &AuthenticatedUser{
-			ID:        claims.Subject,
-			Email:     "", // We'll fetch this from Clerk User API if needed
-			FirstName: "",
-			LastName:  "",
-			Role:      models.UserRoleUser,
-		}
-		c.Set(UserContextKey, user)
-
-		c.Next()
-	})
-}
-
-// getSessionToken retrieves the session token from either the Authorization header
-// or the __session cookie, depending on the request type
-func getSessionToken(r *http.Request) string {
-	// First try to get the token from the Authorization header (cross-origin)
-	authHeader := r.Header.Get("Authorization")
-	if authHeader != "" {
-		return strings.TrimPrefix(authHeader, "Bearer ")
+		c.Set(userKey, user)
 	}
-
-	// If not found in header, try to get from __session cookie (same-origin)
-	cookie, err := r.Cookie("__session")
-	if err != nil {
-		return ""
-	}
-	return cookie.Value
 }
 
-// GetUserFromContext extracts the authenticated user from gin context
-func GetUserFromContext(c *gin.Context) *AuthenticatedUser {
-	user, exists := c.Get(UserContextKey)
-	if !exists {
-		return nil
+func RequireAdmin(c *gin.Context) {
+	if User(c).Role != models.RoleAdmin {
+		apperr.Abort(c, apperr.Forbidden)
 	}
-
-	authUser, ok := user.(*AuthenticatedUser)
-	if !ok {
-		return nil
-	}
-
-	return authUser
 }
 
-// RequestLogger middleware for structured logging
-func RequestLogger() gin.HandlerFunc {
-	return gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
-		logData := map[string]interface{}{
-			"timestamp":   param.TimeStamp.Format(time.RFC3339),
-			"method":      param.Method,
-			"path":        param.Path,
-			"status_code": param.StatusCode,
-			"latency":     param.Latency.String(),
-			"client_ip":   param.ClientIP,
-			"user_agent":  param.Request.UserAgent(),
-		}
-
-		if param.ErrorMessage != "" {
-			logData["error"] = param.ErrorMessage
-		}
-
-		jsonLog, _ := json.Marshal(logData)
-		return string(jsonLog) + "\n"
-	})
+// CORS allows any origin. Requests are authorized by a bearer token and never by a cookie, so
+// another site gains nothing from calling the API.
+func CORS(c *gin.Context) {
+	c.Header("Access-Control-Allow-Origin", "*")
+	if c.Request.Method == http.MethodOptions {
+		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		c.Header("Access-Control-Max-Age", "7200")
+		c.AbortWithStatus(http.StatusNoContent)
+	}
 }
 
-// RateLimit middleware - simple unified rate limiting
-func RateLimit(rateLimitService *services.RateLimitService) gin.HandlerFunc {
-	return gin.HandlerFunc(func(c *gin.Context) {
-		// Get identifier (user ID or IP)
-		user := GetUserFromContext(c)
-		identifier := c.ClientIP() // Default to IP
-		if user != nil {
-			identifier = user.ID // Use user ID if authenticated
+func LimitBody(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+}
+
+// RateLimit gives every signed-in user, or every address when nobody is signed in, a token bucket.
+//
+// shortcut: buckets live in memory, move them to Redis when more than one instance runs.
+func RateLimit(perSecond float64, burst int) gin.HandlerFunc {
+	type bucket struct {
+		*rate.Limiter
+		seen time.Time
+	}
+	var (
+		mu      sync.Mutex
+		buckets = map[string]*bucket{}
+		swept   = time.Now()
+		// An idle bucket is full again after this long, so forgetting it changes nothing.
+		idle = time.Duration(float64(burst)/perSecond*float64(time.Second)) + time.Second
+	)
+	allow := func(key string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		now := time.Now()
+		if now.Sub(swept) > idle {
+			for k, b := range buckets {
+				if now.Sub(b.seen) > idle {
+					delete(buckets, k)
+				}
+			}
+			swept = now
 		}
-
-		result := rateLimitService.CheckRateLimit(identifier)
-
-		// Set headers
-		c.Header("X-RateLimit-Remaining", fmt.Sprintf("%d", result.Remaining))
-		c.Header("X-RateLimit-Reset", fmt.Sprintf("%d", result.ResetTime.Unix()))
-
-		if !result.Allowed {
-			retryAfter := time.Until(result.ResetTime).Seconds()
-			c.Header("Retry-After", fmt.Sprintf("%.0f", retryAfter))
-			c.JSON(http.StatusTooManyRequests, errors.ErrorResponse(errors.ErrRateLimitExceeded, "Too many requests. Please slow down.", "You are making requests too quickly. Please wait before trying again."))
-			c.Abort()
-			return
+		b := buckets[key]
+		if b == nil {
+			b = &bucket{Limiter: rate.NewLimiter(rate.Limit(perSecond), burst)}
+			buckets[key] = b
 		}
-
-		c.Next()
-	})
+		b.seen = now
+		return b.AllowN(now, 1)
+	}
+	return func(c *gin.Context) {
+		key := c.ClientIP()
+		if user, ok := c.Get(userKey); ok {
+			key = user.(*models.User).ID
+		}
+		if !allow(key) {
+			c.Header("Retry-After", "1")
+			apperr.Abort(c, apperr.RateLimited)
+		}
+	}
 }
