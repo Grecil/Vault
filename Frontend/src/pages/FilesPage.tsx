@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EditDialog } from '../components/EditDialog'
 import { FileRow, type Action } from '../components/FileRow'
 import { Logo } from '../components/Logo'
+import { Picker } from '../components/Picker'
 import { PreviewDialog } from '../components/PreviewDialog'
 import { ShareDialog } from '../components/ShareDialog'
 import { StorageBand } from '../components/StorageBand'
@@ -25,12 +26,12 @@ const views = [
 ]
 
 const sorts = [
-  ['date-desc', 'Newest'],
-  ['date-asc', 'Oldest'],
-  ['name-asc', 'Name A–Z'],
-  ['name-desc', 'Name Z–A'],
-  ['size-desc', 'Largest'],
-  ['size-asc', 'Smallest'],
+  { value: 'date-desc', label: 'Newest' },
+  { value: 'date-asc', label: 'Oldest' },
+  { value: 'name-asc', label: 'Name A–Z' },
+  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'size-desc', label: 'Largest' },
+  { value: 'size-asc', label: 'Smallest' },
 ]
 
 type Open = { dialog: 'preview' | 'edit' | 'share' | 'delete'; files: StoredFile[] } | { dialog: 'empty' }
@@ -247,20 +248,14 @@ function Files() {
                 ) : (
                   <>
                     {(folder || !!account?.folders.length) && (
-                      <select aria-label="Folder" className="field flex-1 sm:max-w-44 sm:flex-none" value={folder} onChange={(e) => set('folder', e.target.value)}>
-                        <option value="">All folders</option>
-                        {[...new Set([...(account?.folders ?? []), ...(folder ? [folder] : [])])].map((name) => (
-                          <option key={name}>{name}</option>
-                        ))}
-                      </select>
+                      <Picker
+                        label="Folder"
+                        value={folder}
+                        options={[...new Set(['', ...(account?.folders ?? []), folder])].map((name) => ({ value: name, label: name || 'All folders' }))}
+                        onChange={(value) => set('folder', value)}
+                      />
                     )}
-                    <select aria-label="Sort" className="field flex-1 sm:w-auto sm:flex-none" value={sort} onChange={(e) => set('sort', e.target.value)}>
-                      {sorts.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+                    <Picker label="Sort" value={sort} options={sorts} onChange={(value) => set('sort', value)} />
                   </>
                 )}
               </>

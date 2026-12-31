@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { api, messageOf, type Share, type StoredFile } from '../api'
+import { DatePicker } from './DatePicker'
 import { Modal } from './Modal'
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
 
 const day = 24 * 60 * 60 * 1000
 
-/** The value a date input needs, in local time. */
+/** A day such as 2026-01-31, in local time. */
 function dateValue(time: number | string) {
   const date = new Date(time)
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
@@ -95,7 +96,7 @@ export function ShareDialog({ file, onChange, onClose }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex min-w-0 flex-col gap-1.5 font-semibold">
             Expires
-            <input className="field font-normal" type="date" min={tomorrow} value={expires} onChange={(e) => setExpires(e.target.value)} />
+            <DatePicker min={tomorrow} value={expires} onChange={setExpires} />
           </label>
           <label className="flex min-w-0 flex-col gap-1.5 font-semibold">
             Download limit

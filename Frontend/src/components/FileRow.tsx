@@ -26,7 +26,7 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
     : formatDate(file.uploaded_at)
   return (
     <li
-      className={`-mx-2 flex min-h-14 items-center gap-3 px-2 has-[button:hover]:bg-grain/50 sm:gap-4 ${selected ? 'bg-grain/50' : ''}`}
+      className={`-mx-2 flex min-h-14 items-center gap-3 px-2 hover:bg-grain/50 has-data-popup-open:bg-grain/50 sm:gap-4 ${selected ? 'bg-grain/50' : ''}`}
     >
       <label className="-m-2 flex shrink-0 p-3">
         <input type="checkbox" className="size-4" aria-label={`Select ${file.name}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} />
@@ -66,7 +66,7 @@ export function FileRow({ file, selected, onSelect, onOpen, actions }: Props) {
                 <Menu.Item
                   key={action.label}
                   onClick={action.run}
-                  className={`flex min-h-10 cursor-pointer items-center px-3 outline-hidden data-highlighted:bg-ink data-highlighted:text-page ${action.danger ? 'text-danger' : ''}`}
+                  className={`menu-item ${action.danger ? 'text-danger' : ''}`}
                 >
                   {action.label}
                 </Menu.Item>
